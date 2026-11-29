@@ -22,6 +22,24 @@ const LOGO = `
   <path d="M16 9.5L23.5 22.5H8.5L16 9.5Z" fill="white"/>
 </svg>`;
 
+// Line icons sharing the same drawing style
+function icon(paths, size = 17) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+// One icon per common problem (by name), with a neutral one for any new entry
+const PROBLEM_ICONS = {
+  'Heating or hot water':     '<path d="M14 14.8V3.5a2.5 2.5 0 0 0-5 0v11.3a4.5 4.5 0 1 0 5 0z"/>',
+  'Wifi or internet':         '<path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.1a5 5 0 0 1 7 0"/><path d="M1.5 9a15 15 0 0 1 21 0"/><path d="M12 20h.01"/>',
+  'Rent and payments':        '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+  'Lost key or badge':        '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m11.4 11.6 9.1-9.1"/><path d="m16 7 3 3"/><path d="m18.5 4.5 2 2"/>',
+  'Package or mail':          '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  'Noise or neighbours':      '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+  'Room change or extension': '<path d="M2 20v-9a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9"/><path d="M4 9V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M12 4v5"/><path d="M2 17h20"/>',
+  'Cleaning or kitchen':      '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16v5"/><path d="M16.5 18.5h5"/><path d="M5 3v4"/><path d="M3 5h4"/>',
+};
+const DEFAULT_ICON = '<circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/>';
+
 const IC = {
   back:      `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
   search:    `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>`,
@@ -33,6 +51,10 @@ const IC = {
   arrowRight:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
   copy:      `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
   ddSection: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>`,
+  chevSmall: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  map:       icon('<path d="M14.1 5.6 9.9 3.5 3 6.5v14l6.9-3 4.2 2.1 6.9-3v-14z"/><path d="M9.9 3.5v14"/><path d="M14.1 5.6v14"/>'),
+  phone:     icon('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
+  mail:      icon('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
   ddQA:      `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
 };
 
@@ -82,15 +104,32 @@ async function logout() {
 }
 
 // ── Business logic ─────────────────────────────────────────────
-function searchByQuery(query) {
-  const q = query.toLowerCase().trim();
-  if (!q) return null;
+// A search term counts when a word of the query starts with it ("heat" finds "heating"),
+// or when the query is the beginning of the term ("pack" finds "package").
+const SAFETY_TERMS = ['emergency', 'fire', 'flood', 'danger'];
+const WEAK_TERMS   = ['night', 'weekend']; // only decide when nothing else matches
+
+function matchContact(query) {
+  const q = query.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  let best = null, bestScore = 0;
   for (const entry of SEARCH_INDEX) {
-    if (entry.terms.some(t => q.includes(t) || t.includes(q.split(' ')[0]))) {
-      return { name: query, dept: CONTACTS[entry.key]?.role || '', key: entry.key };
+    let score = 0;
+    for (const term of entry.terms) {
+      const t = term.replace(/[^a-z0-9]+/g, ' ');
+      if (!(` ${q}`.includes(` ${t}`) || (q.length >= 3 && t.startsWith(q)))) continue;
+      if (SAFETY_TERMS.includes(term)) return entry.key; // safety first
+      score += WEAK_TERMS.includes(term) ? 1 : t.length;  // longer terms are more specific
     }
+    if (score > bestScore) { best = entry.key; bestScore = score; }
   }
-  return { name: query, dept: 'Reception', key: 'reception' };
+  return best;
+}
+
+function searchByQuery(query) {
+  if (!query.trim()) return null;
+  const key = matchContact(query);
+  if (!key) return { name: query, dept: 'Reception', key: 'reception' };
+  return { name: query, dept: CONTACTS[key]?.role || '', key };
 }
 
 function buildResults(problem, staffType) {
@@ -207,12 +246,34 @@ function navbar(mode) {
   let actions = '';
   if (mode === 'login')    actions = `<button class="btn-nav" onclick="navigate('register')">Create an account</button>`;
   if (mode === 'register') actions = `<span class="navbar-hint">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
-  if (mode === 'app')      actions = `<a class="link" href="cite-u-3d/index.html">Campus map</a><span class="navbar-user">${esc(state.user?.name)}</span><button class="link" onclick="logout()">Log out</button>`;
+  if (mode === 'app')      actions = `<a class="btn-nav nav-map" href="cite-u-3d/index.html" aria-label="Campus map">${IC.map}<span class="nav-map-text"><span class="nav-map-long">Campus </span>map</span></a>${profileMenu()}`;
   const brand = mode === 'app'
     ? `<span class="navbar-brand clickable" onclick="navigate('step1')">${LOGO} CIUP Fast Track</span>`
     : `<span class="navbar-brand">${LOGO} CIUP Fast Track</span>`;
   return `<nav class="navbar">${brand}<div class="navbar-actions">${actions}</div></nav>`;
 }
+
+function profileMenu() {
+  const name = state.user?.name || 'Account';
+  return `
+  <details class="profile">
+    <summary class="btn-nav" aria-label="Account menu">
+      <span class="avatar">${esc(name.trim().charAt(0).toUpperCase())}</span>
+      <span class="navbar-user">${esc(name)}</span>
+      ${IC.chevSmall}
+    </summary>
+    <div class="profile-menu">
+      <div class="profile-name">${esc(name)}</div>
+      <div class="profile-email">${esc(state.user?.email)}</div>
+      <button class="profile-logout" type="button" onclick="logout()">Log out</button>
+    </div>
+  </details>`;
+}
+
+// The menu closes on a click elsewhere, or with Escape
+function closeProfileMenu() { document.querySelector('.profile[open]')?.removeAttribute('open'); }
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.profile')) closeProfileMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeProfileMenu(); });
 
 // ── Page: Loading ──────────────────────────────────────────────
 function pageLoading() {
@@ -310,6 +371,14 @@ function pageStep1() {
   return `
 ${navbar('app')}
 <div class="page-wrap">
+  <div class="emergency-bar">
+    <span class="emergency-text">${IC.warn}<span><strong>Emergency?</strong> Fire, flooding or a safety threat</span></span>
+    <span class="emergency-calls">
+      <a class="emergency-call" href="tel:112">Call <strong>112</strong></a>
+      <a class="emergency-call" href="tel:${SECURITY_PHONE.replace(/ /g, '')}">CIUP security 24/7 <strong class="emergency-number">${SECURITY_PHONE}</strong></a>
+    </span>
+  </div>
+
   <div class="step-label">STEP 1 OF 3</div>
   <h1 class="page-title">What do you need help with?</h1>
   <p class="page-subtitle">Type a few words or pick a common problem below.</p>
@@ -332,17 +401,12 @@ ${navbar('app')}
   <div class="problems-grid">
     ${COMMON_PROBLEMS.map((p, i) => `
       <div class="problem-card" onclick="selectProblem(${i})">
-        <div class="problem-name">${esc(p.name)}</div>
-        <div class="problem-dept">${esc(p.dept)}</div>
+        <span class="problem-icon">${icon(PROBLEM_ICONS[p.name] || DEFAULT_ICON, 20)}</span>
+        <div>
+          <div class="problem-name">${esc(p.name)}</div>
+          <div class="problem-dept">${esc(p.dept)}</div>
+        </div>
       </div>`).join('')}
-  </div>
-
-  <div class="emergency-banner">
-    ${IC.warn}
-    <span>
-      <strong>Emergency?</strong> Fire, flooding or a safety threat: call <strong>${phoneLink('112')}</strong>,
-      then contact CIUP security at <strong>${phoneLink(SECURITY_PHONE)}</strong> (24/7).
-    </span>
   </div>
 
   <section class="map-section">
@@ -439,9 +503,7 @@ ${navbar('app')}
   <h1 class="page-title">${r.length} contact${r.length!==1?'s':''} can help you</h1>
   <p class="page-subtitle" style="margin-bottom:20px">Choose a contact to see their details.</p>
 
-  <div class="tags-row" style="margin-bottom:24px">
-    ${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}
-  </div>
+  <p class="search-summary">${tags.map(esc).join(' · ')}</p>
 
   <div class="acc-cards">
     ${r.map((c, i) => accCardHtml(c, i, i === state.expandedCard)).join('')}
@@ -492,7 +554,11 @@ function accCardHtml(c, idx, expanded) {
         ${c.email ? `<div><strong>Email</strong> <a class="contact-link" href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>` : ''}
         ${c.phone ? `<div><strong>Phone</strong> ${phoneLink(c.phone)}</div>` : ''}
       </div>
-      ${c.email ? `<button class="btn-copy-email" id="copy-btn-${idx}" onclick="copyEmail('${esc(c.email)}',${idx})">${IC.copy} Copy email</button>` : ''}
+      <div class="acc-actions">
+        ${c.phone ? `<a class="contact-btn" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ''))}">${IC.phone} Call</a>` : ''}
+        ${c.email ? `<a class="contact-btn" href="mailto:${esc(c.email)}">${IC.mail} Email</a>` : ''}
+        ${c.email ? `<button class="btn-copy-email" id="copy-btn-${idx}" onclick="copyEmail('${esc(c.email)}',${idx})">${IC.copy} Copy email</button>` : ''}
+      </div>
     </div>` : '';
 
   const warnBox = !c.alwaysOpen ? `

@@ -173,8 +173,8 @@ const QUICK_ANSWERS = [
 
 // Maps search terms to a contact key
 const SEARCH_INDEX = [
-  { terms: ["heat", "hot water", "water", "plumb", "boiler", "radiator", "pipe", "leak", "electric", "socket", "broken", "repair", "shower", "tap", "faucet"], key: "maintenance" },
-  { terms: ["wifi", "wi-fi", "internet", "network", "connection", "online", "router", "tech", "laptop", "signal", "ethernet", "broadband"], key: "it" },
+  { terms: ["heat", "hot water", "water", "plumb", "boiler", "radiator", "pipe", "leak", "electric", "socket", "broken", "repair", "shower", "tap", "faucet", "maintenance"], key: "maintenance" },
+  { terms: ["wifi", "wi-fi", "internet", "network", "connection", "online", "router", "tech", "laptop", "signal", "ethernet", "broadband", "it support"], key: "it" },
   { terms: ["rent", "payment", "pay", "invoice", "bill", "contract", "money", "bank", "transfer", "admin", "charge", "fee"], key: "admin" },
   { terms: ["key", "badge", "lock", "locked", "access", "card", "lost", "door", "entry"], key: "reception" },
   { terms: ["package", "parcel", "mail", "post", "delivery", "letter", "courier", "pickup"], key: "reception" },

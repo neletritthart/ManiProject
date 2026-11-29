@@ -9,7 +9,7 @@
   --bg:           #EDECE7;
   --white:        #FFFFFF;
   --text:         #1A1A1A;
-  --muted:        #6B7280;
+  --muted:        #5F6673;
   --border:       #E4E3DD;
   --warn-bg:      #FEF3C7;
   --warn-border:  #FDE68A;
@@ -81,6 +81,32 @@ body {
 .navbar-hint { color: var(--muted); font-size: 14px; }
 
 .contact-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+.nav-map { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; min-height: 38px; }
+.nav-map:hover { border-color: var(--green); color: var(--green); }
+
+.profile { position: relative; }
+.profile summary {
+  display: flex; align-items: center; gap: 8px; list-style: none;
+  min-height: 38px; padding: 0 10px 0 5px; user-select: none;
+}
+.profile summary::-webkit-details-marker { display: none; }
+.avatar {
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--green); color: var(--white); font-size: 13px; font-weight: 600;
+}
+.profile .navbar-user { max-width: 160px; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.profile-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px; max-width: 80vw;
+  background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgba(0,0,0,.14); padding: 12px;
+}
+.profile-name  { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.profile-email { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.profile-logout {
+  width: 100%; min-height: 40px; margin-top: 10px; border: 0; border-top: 1px solid var(--border);
+  background: none; font: inherit; font-weight: 600; color: var(--green); text-align: left; cursor: pointer;
+}
 
 /* ── Generic helpers ────────────────────────────────── */
 .link {
@@ -382,10 +408,23 @@ body {
   background: var(--white);
   border: 1.5px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 16px;
   cursor: pointer;
   transition: border-color .15s, box-shadow .15s;
   box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.problem-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--tag-bg);
+  color: var(--green);
 }
 .problem-card:hover {
   border-color: var(--green);
@@ -395,20 +434,38 @@ body {
 .problem-name { font-size: 15px; font-weight: 600; margin-bottom: 3px; }
 .problem-dept { font-size: 13px; color: var(--muted); }
 
-/* Emergency banner */
-.emergency-banner {
+/* Emergency access (top of step 1) */
+.emergency-bar {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
   border-radius: var(--radius);
-  padding: 14px 18px;
+  padding: 8px 8px 8px 14px;
+  margin-bottom: 28px;
   font-size: 14px;
   color: var(--warn-text);
-  line-height: 1.6;
 }
-.emergency-banner svg { flex-shrink: 0; margin-top: 2px; }
+.emergency-text { display: flex; align-items: center; gap: 10px; }
+.emergency-text svg { flex-shrink: 0; }
+.emergency-calls { display: flex; flex-wrap: wrap; gap: 8px; }
+.emergency-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--warn-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.emergency-call:hover { border-color: var(--warn-icon); }
 
 /* ── Step 2 — filters ───────────────────────────────── */
 .searched-for {
@@ -484,23 +541,7 @@ body {
 .btn-show:hover { background: var(--green-hover); }
 
 /* ── Step 3 — results ───────────────────────────────── */
-.tags-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 28px;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 13px;
-  background: var(--white);
-  border: 1.5px solid var(--border);
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--text);
-}
+.search-summary { font-size: 14px; color: var(--muted); margin-bottom: 20px; }
 
 .contact-cards { display: flex; flex-direction: column; gap: 14px; }
 
@@ -789,20 +830,28 @@ body {
 .acc-info-value { font-size: 14px; font-weight: 500; }
 
 .acc-contact-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
   background: var(--bg); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px;
 }
-.acc-contact-data { font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.acc-contact-data { font-size: 14px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.acc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+
+.contact-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 150px; min-height: 46px; padding: 0 22px;
+  background: var(--green); color: white; border-radius: 8px;
+  font-size: 15px; font-weight: 600; text-decoration: none; transition: background .15s;
+}
+.contact-btn:hover { background: var(--green-hover); }
 
 .btn-copy-email {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 10px 16px; background: var(--green); color: white;
-  border: none; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 46px; padding: 0 16px; background: var(--white); color: var(--text);
+  border: 1.5px solid var(--border); border-radius: 8px;
   font-size: 13px; font-weight: 600; font-family: inherit;
-  cursor: pointer; flex-shrink: 0; transition: background .15s;
+  cursor: pointer; flex-shrink: 0; transition: border-color .15s;
 }
-.btn-copy-email:hover  { background: var(--green-hover); }
-.btn-copy-email.copied { background: #166534; }
+.btn-copy-email:hover  { border-color: var(--green); }
+.btn-copy-email.copied { color: var(--green); border-color: var(--green); }
 
 .acc-warn {
   background: var(--warn-bg); border-radius: 8px;
@@ -818,7 +867,8 @@ body {
 }
 
 @media (max-width: 520px) {
-  .problems-grid { grid-template-columns: 1fr; }
+  .problems-grid { gap: 10px; }
+  .problem-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
   .navbar { padding: 0 16px; }
   .page-wrap { padding: 32px 16px 56px; }
 }
@@ -885,7 +935,8 @@ body {
 
 /* ── Phones ─────────────────────────────────────────── */
 @media (max-width: 600px) {
-  .navbar-user, .navbar-hint { display: none; }
+  .navbar-user, .navbar-hint, .profile .navbar-user { display: none; }
+  .navbar-actions { gap: 10px; }
   .page-title, .register-page h2 { font-size: 28px; }
   .page-subtitle { margin-bottom: 24px; }
   .register-page { padding: 32px 16px 56px; }
@@ -908,9 +959,12 @@ body {
   .acc-header { padding: 16px; gap: 12px; }
   .acc-body { padding: 16px; }
   .acc-info-grid { grid-template-columns: 1fr; gap: 12px; }
-  .acc-contact-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  .acc-contact-data { overflow-wrap: anywhere; }
-  .btn-copy-email { justify-content: center; }
+  .contact-btn { flex: 1; min-width: 0; padding: 0 12px; }
+  .btn-copy-email { width: 100%; }
+
+  .emergency-bar { padding: 10px; margin-bottom: 24px; }
+  .emergency-calls { width: 100%; }
+  .emergency-call { flex: 1 1 auto; justify-content: center; }
 
   .map-frame { height: 60vh; height: 60svh; min-height: 320px; }
 }
@@ -927,12 +981,20 @@ body {
   /* Below 16px, iOS Safari zooms the page when a field gets focus */
   .form-input, .form-select, .search-input { font-size: 16px; }
   /* Finger-sized targets */
-  .btn, .btn-nav, .search-btn, .chip, .step2-bar-btn, .btn-copy-email, .dd-item { min-height: 44px; }
+  .btn, .btn-nav, .search-btn, .chip, .step2-bar-btn, .btn-copy-email, .dd-item,
+  .nav-map, .profile summary, .profile-logout, .emergency-call { min-height: 44px; }
   .link, .back-btn, .map-fullscreen, .navbar-brand.clickable { display: inline-flex; align-items: center; min-height: 44px; }
   .back-btn { margin: -12px 0 16px; }
   .form-label-row .link { margin: -12px 0; }
   .contact-link { padding: 10px 6px; margin: 0 -6px; }
   .acc-contact-data .contact-link { display: inline-block; padding: 10px 0; margin: 0; }
+}
+
+/* Phones: shorter map button so the top bar fits */
+@media (max-width: 420px) {
+  .nav-map-long, .emergency-number { display: none; }
+  .nav-map-text::first-letter { text-transform: uppercase; }
+  .nav-map-text { display: inline-block; }
 }
 
 /* Very narrow screens: keep the top bar on one line */
