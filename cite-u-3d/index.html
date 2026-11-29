@@ -6,10 +6,13 @@
 <title>Cité U in 3D</title>
 <script>
   // Embedded in the main page (?embed): match its light theme.
-  if (new URLSearchParams(location.search).has('embed')) {
+  // ?preview (touch screens): a still picture of the map, without controls.
+  const params = new URLSearchParams(location.search);
+  if (params.has('embed')) {
     document.documentElement.classList.add('embed');
     document.documentElement.dataset.theme = 'light';
   }
+  if (params.has('preview')) document.documentElement.classList.add('preview');
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap">
