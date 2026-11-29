@@ -30,6 +30,8 @@ body {
   color: var(--text);
   line-height: 1.5;
   min-height: 100vh;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* ── Navbar ─────────────────────────────────────────── */
@@ -52,6 +54,7 @@ body {
   gap: 10px;
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--text);
   cursor: default;
   text-decoration: none;
@@ -73,7 +76,11 @@ body {
   font-size: 14px;
 }
 
+.navbar-actions > * { white-space: nowrap; }
 .navbar-user { color: var(--muted); }
+.navbar-hint { color: var(--muted); font-size: 14px; }
+
+.contact-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ── Generic helpers ────────────────────────────────── */
 .link {
@@ -92,6 +99,7 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   height: calc(100vh - 56px);
+  height: calc(100dvh - 56px);
 }
 
 .login-hero {
@@ -804,7 +812,7 @@ body {
 /* ── Responsive ─────────────────────────────────────── */
 @media (max-width: 800px) {
   .login-hero { display: none; }
-  .login-layout { grid-template-columns: 1fr; height: auto; min-height: calc(100vh - 56px); }
+  .login-layout { grid-template-columns: 1fr; height: auto; min-height: calc(100dvh - 56px); }
   .problems-grid { grid-template-columns: 1fr 1fr; }
   .detail-grid { grid-template-columns: 1fr; }
 }
@@ -873,4 +881,65 @@ body {
 .map-frame.active .map-unlock { display: none; }
 @media (max-width: 600px) {
   .map-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+
+/* ── Phones ─────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .navbar-user, .navbar-hint { display: none; }
+  .page-title, .register-page h2 { font-size: 28px; }
+  .page-subtitle { margin-bottom: 24px; }
+  .register-page { padding: 32px 16px 56px; }
+  .register-card { padding: 20px 16px; }
+  .login-form-side { align-items: flex-start; padding: 32px 16px; }
+
+  .search-btn { padding-left: 18px; padding-right: 18px; }
+  .search-dropdown { max-height: 50vh; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .dd-item { flex-wrap: wrap; row-gap: 0; }
+  .dd-item > div { flex: 1; min-width: 0; }
+  .dd-item-dept { width: 100%; margin: 0; padding-left: 25px; }
+
+  .filter-card { padding: 18px 16px; }
+  .step2-bar { flex-direction: column; align-items: stretch; gap: 8px; bottom: 8px; padding: 12px; }
+  .step2-bar > div { min-width: 0; }
+  .step2-bar-label { display: none; }
+  .step2-bar-summary { font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step2-bar-btn { justify-content: center; }
+
+  .acc-header { padding: 16px; gap: 12px; }
+  .acc-body { padding: 16px; }
+  .acc-info-grid { grid-template-columns: 1fr; gap: 12px; }
+  .acc-contact-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .acc-contact-data { overflow-wrap: anywhere; }
+  .btn-copy-email { justify-content: center; }
+
+  .map-frame { height: 60vh; height: 60svh; min-height: 320px; }
+}
+
+/* Landscape phones: not enough height for the two-column login */
+@media (max-height: 500px) {
+  .login-hero { display: none; }
+  .login-layout { grid-template-columns: 1fr; height: auto; min-height: calc(100dvh - 56px); }
+  .map-frame { height: 80vh; height: 80svh; min-height: 240px; }
+}
+
+/* Touch screens */
+@media (pointer: coarse) {
+  /* Below 16px, iOS Safari zooms the page when a field gets focus */
+  .form-input, .form-select, .search-input { font-size: 16px; }
+  /* Finger-sized targets */
+  .btn, .btn-nav, .search-btn, .chip, .step2-bar-btn, .btn-copy-email, .dd-item { min-height: 44px; }
+  .link, .back-btn, .map-fullscreen, .navbar-brand.clickable { display: inline-flex; align-items: center; min-height: 44px; }
+  .back-btn { margin: -12px 0 16px; }
+  .form-label-row .link { margin: -12px 0; }
+  .contact-link { padding: 10px 6px; margin: 0 -6px; }
+  .acc-contact-data .contact-link { display: inline-block; padding: 10px 0; margin: 0; }
+}
+
+/* Very narrow screens: keep the top bar on one line */
+@media (max-width: 360px) {
+  .navbar { padding: 0 10px; }
+  .navbar-brand { gap: 6px; font-size: 14px; }
+  .navbar-logo { width: 28px; height: 28px; }
+  .navbar-actions { gap: 10px; font-size: 13px; }
+  .btn-nav { padding-left: 10px; padding-right: 10px; font-size: 13px; }
 }

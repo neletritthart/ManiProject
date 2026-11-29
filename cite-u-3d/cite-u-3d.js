@@ -48,8 +48,27 @@ for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => {
 // Keep the embedded map and a full-screen tab in the same language
 window.addEventListener('storage', e => { if (e.key === 'map-lang' && (e.newValue === 'en' || e.newValue === 'fr')) { lang = e.newValue; applyLang(); } });
 
+// ---------- phones ----------
+const touch = matchMedia('(pointer: coarse)');
+const phone = matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');
+const preview = document.documentElement.classList.contains('preview');
+
+// While the keyboard is open, the panel sits at the top and fits in the space left above the keyboard
+const input = $('#q');
+const endSearch = () => { document.body.classList.remove('searching'); input.blur(); };
+input.addEventListener('focus', () => { if (touch.matches) document.body.classList.add('searching'); });
+// Delayed, so that a tap on a result lands before the panel moves back
+input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) document.body.classList.remove('searching'); }, 300));
+input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+const viewport = window.visualViewport;
+if (viewport) {
+  const fitKeyboard = () => document.documentElement.style.setProperty('--vvh', viewport.height + 'px');
+  viewport.addEventListener('resize', fitKeyboard); fitKeyboard();
+}
+
 // ---------- collapsible panel ----------
 function setPanel(open) {
+  if (!open) endSearch();
   document.body.classList.toggle('panel-closed', !open);
   $('#show-panel').hidden = open;
   $(open ? '#hide-panel' : '#show-panel').focus({ preventScroll: true });
@@ -147,7 +166,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8a9a8a, 0.75); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff4e6, 0.9);
   sun.position.set(-500, 800, 350); sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.setScalar(touch.matches ? 2048 : 4096); // lighter on phone GPUs
   Object.assign(sun.shadow.camera, { left: -1000, right: 1000, top: 1000, bottom: -1000, near: 10, far: 2500 });
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.6;
   scene.add(sun); scene.add(sun.target);
@@ -255,7 +274,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     for (const m of picks) m.material.color.set(css('--g-bldg'));
     const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
     scene.background = new THREE.Color(css('--g-sky'));
-    scene.fog = new THREE.Fog(css('--g-sky'), 1600, 4200);
+    scene.fog = new THREE.Fog(css('--g-sky'), 1600 * fit(), 4200 * fit());
     hemi.intensity = dark ? 0.55 : 0.75; sun.intensity = dark ? 0.55 : 0.9;
     accent.set(css('--accent'));
     refreshHighlight();
@@ -266,7 +285,10 @@ fetch('data.json').then(r => r.json()).then(function (D) {
 
   // ---------- camera ----------
   const HOME = { pos: new THREE.Vector3(260, 720, 980), tgt: new THREE.Vector3(0, 0, 40) };
-  camera.position.copy(HOME.pos); controls.target.copy(HOME.tgt);
+  // On a tall, narrow screen, step back so the whole campus fits in the width
+  function fit() { return host.clientWidth < host.clientHeight * 0.85 ? 1.5 : 1; }
+  const homePos = () => HOME.pos.clone().sub(HOME.tgt).multiplyScalar(fit()).add(HOME.tgt);
+  camera.position.copy(homePos()); controls.target.copy(HOME.tgt);
   let fly = null;
   function flyTo(tgt, dist) {
     const dir = camera.position.clone().sub(controls.target).normalize();
@@ -274,7 +296,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     fly = { t: reduce ? 1 : 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: tgt.clone().add(dir.multiplyScalar(dist)), t1: tgt.clone() };
   }
-  $('#reset').onclick = () => { select(null); fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: HOME.pos.clone(), t1: HOME.tgt.clone() }; };
+  $('#reset').onclick = () => { select(null); fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: homePos(), t1: HOME.tgt.clone() }; };
 
   // ---------- selection & highlight ----------
   let selected = null, hovered = null;
@@ -292,6 +314,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     selected = item;
     refreshHighlight(); renderList(); renderCard();
     if (!item) return;
+    endSearch();
     if (item.type === 'house') {
       const bs = houses.get(item.name);
       let q = [Infinity, Infinity, -Infinity, -Infinity], H = 0;
@@ -300,7 +323,8 @@ fetch('data.json').then(r => r.json()).then(function (D) {
       const span = Math.max(q[2] - q[0], q[3] - q[1]);
       flyTo(new THREE.Vector3(item.x, H / 2, item.z), Math.max(170, span * 3));
     } else {
-      flyTo(new THREE.Vector3(item.x, 0, item.z), 220);
+      // On phones, aim at the pin itself so that its name stays below the toolbar
+      flyTo(new THREE.Vector3(item.x, phone.matches ? item.y : 0, item.z), 220);
     }
   }
 
@@ -377,13 +401,16 @@ fetch('data.json').then(r => r.json()).then(function (D) {
   function placeLabels() {
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
     const dist = camera.position.distanceTo(controls.target);
+    const labelRange = phone.matches ? 190 : 520; // fewer names on small screens
     pois.forEach((p, i) => {
       const el = pinEls[i]; if (!active.has(p.cat)) return;
       v.set(p.x, p.y, p.z).project(camera);
       const off = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
       el.style.visibility = off ? 'hidden' : 'visible';
-      if (!off) el.style.transform = 'translate(' + ((v.x + 1) / 2 * w) + 'px,' + ((1 - v.y) / 2 * h) + 'px) translate(-6px,-50%)';
-      el.classList.toggle('quiet', !(p.cat === 'transit' || dist < 520 || selected === p));
+      p.screen = off ? null : [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h];
+      if (!off) el.style.transform = 'translate(' + p.screen[0] + 'px,' + p.screen[1] + 'px) translate(-6px,-50%)';
+      // The selected place already has its name in the tag
+      el.classList.toggle('quiet', selected === p || !(p.cat === 'transit' || dist < labelRange));
     });
     if (selected) {
       v.set(selected.x, selected.y + (selected.type === 'poi' ? 10 : 0), selected.z).project(camera);
@@ -411,9 +438,33 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     else tip.hidden = true;
   });
   renderer.domElement.addEventListener('pointerleave', () => { hovered = null; tip.hidden = true; refreshHighlight(); });
-  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  const fingers = new Set(); let pinched = false;
+  // Nearest pin within reach of a finger
+  function pinAt(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    let best = null, reach = 24;
+    for (const p of pois) {
+      if (!active.has(p.cat) || !p.screen) continue;
+      const d = Math.hypot(e.clientX - r.left - p.screen[0], e.clientY - r.top - p.screen[1]);
+      if (d < reach) { best = p; reach = d; }
+    }
+    return best;
+  }
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (e.isPrimary) { fingers.clear(); pinched = false; }
+    fingers.add(e.pointerId); if (fingers.size > 1) pinched = true;
+    down = [e.clientX, e.clientY];
+    fly = null; // a finger on the map takes over from any running camera move
+    endSearch();
+  });
+  renderer.domElement.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); down = null; });
   renderer.domElement.addEventListener('pointerup', e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    fingers.delete(e.pointerId);
+    const byFinger = e.pointerType !== 'mouse';
+    // A drag or a two-finger gesture is not a tap
+    if (pinched || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > (byFinger ? 10 : 5)) return;
+    const pin = byFinger && pinAt(e);
+    if (pin) { select(Object.assign(pin, { type: 'poi' })); return; }
     const m = pick(e);
     if (m && m.userData.b.n) select({ type: 'house', name: m.userData.b.n });
   });
@@ -421,9 +472,28 @@ fetch('data.json').then(r => r.json()).then(function (D) {
   // ---------- loop ----------
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (scene.fog) { scene.fog.near = 1600 * fit(); scene.fog.far = 4200 * fit(); }
+    if (preview) requestAnimationFrame(tick);
   }
-  window.addEventListener('resize', resize);
+  // Also catches rotation and the browser toolbars showing or hiding
+  new ResizeObserver(resize).observe(host);
+
+  // On phones the panel covers a large part of the screen: centre the view on what stays visible
+  const panel = $('#panel'), shift = { x: 0, y: 0 };
+  function centreView() {
+    const w = host.clientWidth, h = host.clientHeight;
+    let x = 0, y = 0;
+    const cls = document.body.classList;
+    if (phone.matches && !preview && !cls.contains('panel-closed') && !cls.contains('searching')) {
+      if (w > h) x = -(panel.offsetLeft + panel.offsetWidth) / 2;
+      else y = Math.max(0, h / 2 - (110 + panel.offsetTop) / 2);
+    }
+    shift.x += (x - shift.x) * 0.15; shift.y += (y - shift.y) * 0.15;
+    if (Math.abs(shift.x) + Math.abs(shift.y) > 0.5) camera.setViewOffset(w, h, shift.x, shift.y, w, h);
+    else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  }
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   function tick() {
     if (fly) {
@@ -432,10 +502,11 @@ fetch('data.json').then(r => r.json()).then(function (D) {
       if (fly.t >= 1) fly = null;
     }
     controls.update();
+    centreView();
     sun.position.set(controls.target.x - 500, 800, controls.target.z + 350); sun.target.position.copy(controls.target);
     renderer.render(scene, camera);
     placeLabels();
-    requestAnimationFrame(tick);
+    if (!preview) requestAnimationFrame(tick); // the preview is a still picture: spare the battery
   }
   onLang = () => {
     for (const el of chips.children) el.querySelector('span').textContent = CATS[el.dataset.cat][lang];

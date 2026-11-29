@@ -43,6 +43,12 @@ function esc(str) {
     .replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
 }
 
+// Phone numbers open the dialler when tapped
+const SECURITY_PHONE = '+33 1 44 16 65 00';
+function phoneLink(number) {
+  return `<a class="contact-link" href="tel:${esc(String(number).replace(/[^+\d]/g, ''))}">${esc(number)}</a>`;
+}
+
 function normalizeContact(row) {
   return {
     id:           row.id,
@@ -200,7 +206,7 @@ function setBtnLoading(id, text, loading = true) {
 function navbar(mode) {
   let actions = '';
   if (mode === 'login')    actions = `<button class="btn-nav" onclick="navigate('register')">Create an account</button>`;
-  if (mode === 'register') actions = `<span style="color:var(--muted);font-size:14px">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
+  if (mode === 'register') actions = `<span class="navbar-hint">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
   if (mode === 'app')      actions = `<a class="link" href="cite-u-3d/index.html">Campus map</a><span class="navbar-user">${esc(state.user?.name)}</span><button class="link" onclick="logout()">Log out</button>`;
   const brand = mode === 'app'
     ? `<span class="navbar-brand clickable" onclick="navigate('step1')">${LOGO} CIUP Fast Track</span>`
@@ -240,7 +246,7 @@ ${navbar('login')}
           <label class="form-label" style="margin-bottom:0" for="l-pass">Password</label>
           <button class="link" style="font-size:13px" type="button">Forgot password?</button>
         </div>
-        <input class="form-input" type="password" id="l-pass" placeholder="••••••••" autocomplete="current-password">
+        <input class="form-input" type="password" id="l-pass" placeholder="••••••••" autocomplete="current-password" enterkeyhint="go">
       </div>
       <button class="btn btn-primary" id="login-btn" onclick="doLogin()">Log in</button>
       ${IS_DEV_HOST ? `<button class="btn btn-outline" style="width:100%;margin-top:10px;border-style:dashed" type="button" onclick="devLogin()">Dev: continue without logging in</button>` : ''}
@@ -313,10 +319,10 @@ ${navbar('app')}
     <div class="search-input-wrap">
       <span class="search-icon">${IC.search}</span>
       <input class="search-input" type="text" id="search-q"
-        placeholder="e.g. heating, wifi, rent, lost key…"
+        placeholder="e.g. heating, wifi, rent…"
         value="${esc(state.search)}"
         onkeydown="if(event.key==='Enter'){hideDropdown();doSearch()}"
-        autocomplete="off">
+        autocomplete="off" enterkeyhint="search">
       <div class="search-dropdown" id="search-dropdown"></div>
     </div>
     <button class="search-btn" onclick="hideDropdown();doSearch()">Search</button>
@@ -334,8 +340,8 @@ ${navbar('app')}
   <div class="emergency-banner">
     ${IC.warn}
     <span>
-      <strong>Emergency?</strong> Fire, flooding or a safety threat: call <strong>112</strong>,
-      then contact CIUP security at <strong>+33 1 44 16 65 00</strong> (24/7).
+      <strong>Emergency?</strong> Fire, flooding or a safety threat: call <strong>${phoneLink('112')}</strong>,
+      then contact CIUP security at <strong>${phoneLink(SECURITY_PHONE)}</strong> (24/7).
     </span>
   </div>
 
@@ -348,8 +354,8 @@ ${navbar('app')}
       <a class="map-fullscreen" href="cite-u-3d/index.html">Open full screen ${IC.arrowRight}</a>
     </div>
     <div class="map-frame" id="map-frame" onpointerleave="if(event.pointerType==='mouse')lockMap()">
-      <iframe src="cite-u-3d/index.html?embed" title="3D campus map" loading="lazy"></iframe>
-      <button class="map-unlock" type="button" onclick="unlockMap()"><span>Click to explore the map</span></button>
+      <iframe src="cite-u-3d/index.html?embed${IS_TOUCH ? '&preview' : ''}" title="3D campus map" loading="lazy"></iframe>
+      <button class="map-unlock" type="button" onclick="unlockMap()"><span>${IS_TOUCH ? 'Tap to open the map' : 'Click to explore the map'}</span></button>
     </div>
   </section>
 </div>`;
@@ -483,15 +489,15 @@ function accCardHtml(c, idx, expanded) {
   const contactRow = (c.email || c.phone) ? `
     <div class="acc-contact-row">
       <div class="acc-contact-data">
-        ${c.email ? `<div><strong>Email</strong> ${esc(c.email)}</div>` : ''}
-        ${c.phone ? `<div><strong>Phone</strong> ${esc(c.phone)}</div>` : ''}
+        ${c.email ? `<div><strong>Email</strong> <a class="contact-link" href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>` : ''}
+        ${c.phone ? `<div><strong>Phone</strong> ${phoneLink(c.phone)}</div>` : ''}
       </div>
       ${c.email ? `<button class="btn-copy-email" id="copy-btn-${idx}" onclick="copyEmail('${esc(c.email)}',${idx})">${IC.copy} Copy email</button>` : ''}
     </div>` : '';
 
   const warnBox = !c.alwaysOpen ? `
     <div class="acc-warn">
-      Outside opening hours? For urgent issues, call CIUP security at +33 1 44 16 65 00 (24/7).
+      Outside opening hours? For urgent issues, call CIUP security at ${phoneLink(SECURITY_PHONE)} (24/7).
     </div>` : '';
 
   return `
@@ -580,7 +586,13 @@ function copyEmail(email, idx) {
 
 // ── Embedded campus map ────────────────────────────────────────
 // A cover sits over the map until clicked, so scrolling the page doesn't zoom or rotate it by accident.
-function unlockMap() { document.getElementById('map-frame')?.classList.add('active'); }
+// On touch screens the embedded map is only a preview: tapping it opens the full-screen map,
+// which leaves room for gestures and never traps page scrolling.
+const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
+function unlockMap() {
+  if (IS_TOUCH) { location.href = 'cite-u-3d/index.html'; return; }
+  document.getElementById('map-frame')?.classList.add('active');
+}
 function lockMap()   { document.getElementById('map-frame')?.classList.remove('active'); }
 
 // Touch screens have no "mouse leaves": lock again on a tap anywhere outside the map.
