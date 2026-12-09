@@ -7,10 +7,12 @@ const state = {
   search:            '',
   selectedProblem:   null,
   selectedHouse:     HOUSES[0],
-  selectedStaffType: "I don't know",
-  selectedIntent:    'Report a problem',
+  selectedQaId:      null, // answer picked from the search suggestions: shown first at step 2
+  moreContacts:      false,
+  adminDays:         30,
   results:           [],
   expandedCard:      0,
+  routeCard:         0, // contact whose location the route map shows
 };
 
 let isSubmitting = false;
@@ -51,11 +53,11 @@ const IC = {
   arrowRight:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
   copy:      `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
   ddSection: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>`,
+  ddQA:      `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
   chevSmall: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
   map:       icon('<path d="M14.1 5.6 9.9 3.5 3 6.5v14l6.9-3 4.2 2.1 6.9-3v-14z"/><path d="M9.9 3.5v14"/><path d="M14.1 5.6v14"/>'),
   phone:     icon('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
   mail:      icon('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>'),
-  ddQA:      `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
 };
 
 // ── Utilities ──────────────────────────────────────────────────
@@ -90,9 +92,12 @@ function normalizeContact(row) {
 }
 
 // ── Navigation ─────────────────────────────────────────────────
+let animateNext = false; // play the entrance animation on page changes only, not on every re-render
 function navigate(view, patch = {}) {
   Object.assign(state, patch);
   state.view = view;
+  if (view === 'step1' && state.user?.house) state.selectedHouse = state.user.house;
+  animateNext = true;
   renderApp();
   window.scrollTo({ top: 0 });
 }
@@ -132,23 +137,20 @@ function searchByQuery(query) {
   return { name: query, dept: CONTACTS[key]?.role || '', key };
 }
 
-function buildResults(problem, staffType) {
-  if (staffType !== "I don't know") {
-    const key = STAFF_TYPE_KEY[staffType];
-    return [key ? CONTACTS[key] : null, CONTACTS.security].filter(Boolean);
-  }
+function buildResults(problem) {
   const key  = problem?.key || 'reception';
   const best = CONTACTS[key];
   const sec  = key !== 'reception' ? CONTACTS.reception : null;
-  return [best, sec, CONTACTS.security].filter(Boolean);
+  return [best, sec].filter(Boolean);
 }
 
 // ── Supabase data loading ──────────────────────────────────────
 async function loadRemoteData() {
   try {
-    const [contactsRes, housesRes] = await Promise.all([
+    const [contactsRes, housesRes, answersRes] = await Promise.all([
       supabaseClient.from('contacts').select('*'),
-      supabaseClient.from('houses').select('name').order('name'),
+      supabaseClient.from('houses').select('id, name').order('name'),
+      supabaseClient.from('quick_answers').select('*, houses(name)').order('position'),
     ]);
     if (contactsRes.data?.length) {
       for (const key of Object.keys(CONTACTS)) delete CONTACTS[key];
@@ -156,10 +158,58 @@ async function loadRemoteData() {
     }
     if (housesRes.data?.length) {
       HOUSES.length = 0;
-      housesRes.data.forEach(row => HOUSES.push(row.name));
+      housesRes.data.forEach(row => { HOUSES.push(row.name); HOUSE_IDS[row.name] = row.id; });
       if (!HOUSES.includes(state.selectedHouse)) state.selectedHouse = HOUSES[0];
     }
+    // Answers written by the teams replace the built-in placeholders (an empty table keeps them)
+    if (answersRes.data?.length) {
+      QUICK_ANSWERS.length = 0;
+      answersRes.data.forEach(r => QUICK_ANSWERS.push({
+        id: String(r.id), key: r.topic, question: r.question, answer: r.answer,
+        keywords: r.keywords || [], provisional: r.provisional, house: r.houses?.name || null,
+      }));
+    }
   } catch (_) { /* fall back to hardcoded data */ }
+}
+
+// ── Profile, house and usage tracking ──────────────────────────
+const HOUSE_IDS = {}; // house name → id in the houses table
+
+// Reads the profile of a signed-in user. Falls back to fewer columns if the SQL migration is not applied yet.
+async function loadProfile(authUser) {
+  let { data: profile, error } = await supabaseClient.from('profiles')
+    .select('name, house, is_admin, houses(name)').eq('id', authUser.id).maybeSingle();
+  if (error) ({ data: profile } = await supabaseClient.from('profiles').select('name, house').eq('id', authUser.id).maybeSingle());
+  const house = profile?.houses?.name || profile?.house || null;
+  state.user = {
+    id: authUser.id, email: authUser.email,
+    name: profile?.name || authUser.email.split('@')[0],
+    house, isAdmin: !!profile?.is_admin,
+  };
+  state.selectedHouse = house || HOUSES[0];
+}
+
+// The resident's own house, saved on the account (the profile menu and the "set your house" banner)
+async function saveHouse(name) {
+  if (!name || !state.user) return;
+  const row = { house: name };
+  if (HOUSE_IDS[name]) row.house_id = HOUSE_IDS[name];
+  if (state.user.id) {
+    const { error } = await supabaseClient.from('profiles').update(row).eq('id', state.user.id);
+    if (error) { alert('Your house could not be saved. Please try again.'); return; }
+  }
+  state.user.house = name;
+  state.selectedHouse = name;
+  renderApp();
+}
+
+// Anonymous usage events for the admin tab. Never blocks the interface; failures are ignored.
+function track(event, { query = null, topic = null, qaId = null, meta = null } = {}) {
+  if (!state.user?.id) return; // the localhost dev login has no session
+  supabaseClient.from('search_events').insert({
+    event, query: query ? String(query).slice(0, 200) : null, topic, qa_id: qaId != null ? String(qaId) : null,
+    house_id: HOUSE_IDS[state.selectedHouse] ?? null, meta,
+  }).then(() => {}, () => {});
 }
 
 // ── Supabase auth ──────────────────────────────────────────────
@@ -180,9 +230,7 @@ async function doLogin() {
     isSubmitting = false;
     return;
   }
-  const { data: profile } = await supabaseClient.from('profiles').select('name, house').eq('id', data.user.id).single();
-  state.user = { name: profile?.name || email.split('@')[0], email, house: profile?.house || HOUSES[0] };
-  state.selectedHouse = state.user.house;
+  await loadProfile(data.user);
   isSubmitting = false;
   navigate('step1');
 }
@@ -192,7 +240,7 @@ const IS_DEV_HOST = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location
 
 function devLogin() {
   if (!IS_DEV_HOST) return;
-  state.user = { name: 'Dev user', email: 'dev@localhost', house: HOUSES[0] };
+  state.user = { id: null, name: 'Dev user', email: 'dev@localhost', house: HOUSES[0], isAdmin: false };
   state.selectedHouse = state.user.house;
   navigate('step1');
 }
@@ -212,15 +260,14 @@ async function doRegister() {
   isSubmitting = true;
   setBtnLoading('register-btn', 'Creating account…');
 
-  const { data, error } = await supabaseClient.auth.signUp({ email, password: pass });
+  // name and house travel with the sign-up: the database creates the profile from them
+  const { data, error } = await supabaseClient.auth.signUp({ email, password: pass, options: { data: { name, house } } });
   if (error) {
     err.innerHTML = `<div class="error-msg">${esc(error.message)}</div>`;
     setBtnLoading('register-btn', 'Create account', false);
     isSubmitting = false;
     return;
   }
-  if (data.user) await supabaseClient.from('profiles').upsert({ id: data.user.id, name, house });
-
   if (!data.session) {
     err.innerHTML = `<div class="error-msg" style="color:#166534;background:#DCFCE7;border-color:#86EFAC">
       Account created! Check your email to confirm it, then log in.</div>`;
@@ -228,7 +275,7 @@ async function doRegister() {
     isSubmitting = false;
     return;
   }
-  state.user = { name, email, house };
+  state.user = { id: data.user?.id ?? null, name, email, house, isAdmin: false };
   state.selectedHouse = house;
   isSubmitting = false;
   navigate('step1');
@@ -241,16 +288,92 @@ function setBtnLoading(id, text, loading = true) {
   btn.innerHTML = loading ? `${IC.spin} ${esc(text)}` : esc(text);
 }
 
+// ── Theme (light / dark) ───────────────────────────────────────
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('ciup-theme', next); } catch (_) { /* storage blocked: the choice just won't persist */ }
+}
+function themeButton() {
+  const moon = icon('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>');
+  const sun  = icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>');
+  return `<button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Switch between light and dark mode" title="Light / dark mode"><span class="theme-moon">${moon}</span><span class="theme-sun">${sun}</span></button>`;
+}
+
+// ── Opening status ("Open now" / "Closed") ─────────────────────
+// Reads hours such as "Mon–Fri, 9:00–17:00" in Paris time; anything else shows no badge.
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function parisNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const get = t => parts.find(p => p.type === t)?.value;
+  return { day: DAYS.indexOf(get('weekday')), minutes: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+function parseHours(str) {
+  const m = /^(\w{3})\s*[–-]\s*(\w{3}),?\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})$/.exec(String(str || '').trim());
+  if (!m) return null;
+  const d1 = DAYS.indexOf(m[1]), d2 = DAYS.indexOf(m[2]);
+  if (d1 < 0 || d2 < 0) return null;
+  return { d1, d2, open: +m[3] * 60 + +m[4], close: +m[5] * 60 + +m[6] };
+}
+const clock    = mins => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
+const dayOpen  = (h, d) => h.d1 <= h.d2 ? d >= h.d1 && d <= h.d2 : d >= h.d1 || d <= h.d2;
+function openStatus(c) {
+  if (c.alwaysOpen || /always open/i.test(c.hours || '')) return { open: true, text: 'Open 24/7' };
+  const h = parseHours(c.hours);
+  if (!h) return null;
+  const { day, minutes } = parisNow();
+  if (day < 0) return null;
+  if (dayOpen(h, day) && minutes >= h.open && minutes < h.close) return { open: true, text: `Open now · until ${clock(h.close)}` };
+  for (let i = 0; i <= 7; i++) {
+    const d = (day + i) % 7;
+    if (!dayOpen(h, d)) continue;
+    if (i === 0 && minutes >= h.open) continue; // today's slot is over
+    return { open: false, text: `Closed · opens ${i === 0 ? 'today' : i === 1 ? 'tomorrow' : DAYS[d]} ${clock(h.open)}` };
+  }
+  return { open: false, text: 'Closed now' };
+}
+
+// One icon per contact (by id), with a neutral one for any new entry
+const CONTACT_ICONS = {
+  maintenance:  '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  reception:    '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  admin:        '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  director:     '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  it:           PROBLEM_ICONS['Wifi or internet'],
+  housekeeping: PROBLEM_ICONS['Cleaning or kitchen'],
+  security:     '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+};
+
+// ── Progress indicator (steps 1 to 3) ──────────────────────────
+function stepProgress(n) {
+  const steps = ['Search', 'Details', 'Contacts'];
+  const check = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+  return `<ol class="progress" aria-label="Step ${n} of 3">${steps.map((label, i) => {
+    const num = i + 1, cls = num < n ? 'done' : num === n ? 'current' : '';
+    return `<li class="pstep ${cls}"${num === n ? ' aria-current="step"' : ''}><span class="pdot">${num < n ? check : num}</span><span class="plabel">${label}</span></li>`;
+  }).join('')}</ol>`;
+}
+
 // ── Navbar ─────────────────────────────────────────────────────
 function navbar(mode) {
   let actions = '';
   if (mode === 'login')    actions = `<button class="btn-nav" onclick="navigate('register')">Create an account</button>`;
   if (mode === 'register') actions = `<span class="navbar-hint">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
-  if (mode === 'app')      actions = `<a class="btn-nav nav-map" href="cite-u-3d/index.html" aria-label="Campus map">${IC.map}<span class="nav-map-text"><span class="nav-map-long">Campus </span>map</span></a>${profileMenu()}`;
+  if (mode === 'app')      actions = `${emergencyPill()}${themeButton()}<a class="btn-nav nav-map" href="cite-u-3d/index.html" aria-label="Campus map">${IC.map}<span class="nav-map-text"><span class="nav-map-long">Campus </span>map</span></a>${profileMenu()}`;
   const brand = mode === 'app'
     ? `<span class="navbar-brand clickable" onclick="navigate('step1')">${LOGO} CIUP Fast Track</span>`
     : `<span class="navbar-brand">${LOGO} CIUP Fast Track</span>`;
-  return `<nav class="navbar">${brand}<div class="navbar-actions">${actions}</div></nav>`;
+  return `<nav class="navbar">${brand}<div class="navbar-actions">${mode === 'app' ? '' : themeButton()}${actions}</div></nav>`;
+}
+
+function emergencyPill() {
+  const tel = SECURITY_PHONE.replace(/ /g, '');
+  return `<div class="emergency-pill" role="group" aria-label="Emergency">
+    ${IC.warn}<span class="ep-label">Emergency:</span>
+    <a href="tel:112">Call <strong>112</strong></a>
+    <span class="ep-or">or</span>
+    <a class="ep-security" href="tel:${tel}">CIUP security <strong>${SECURITY_PHONE}</strong></a>
+  </div>`;
 }
 
 function profileMenu() {
@@ -265,23 +388,78 @@ function profileMenu() {
     <div class="profile-menu">
       <div class="profile-name">${esc(name)}</div>
       <div class="profile-email">${esc(state.user?.email)}</div>
+      <div class="profile-field">
+        <label for="profile-house">My house</label>
+        <select class="form-select" id="profile-house" onchange="saveHouse(this.value)">
+          ${state.user?.house ? '' : '<option value="" disabled selected>Choose your house…</option>'}
+          ${HOUSES.map(h => `<option value="${esc(h)}" ${h === state.user?.house ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+        </select>
+      </div>
+      ${state.user?.isAdmin ? `<button class="profile-item" type="button" onclick="closeProfileMenu();navigate('admin')">${icon('<path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/>', 16)} Usage dashboard</button>` : ''}
       <button class="profile-logout" type="button" onclick="logout()">Log out</button>
     </div>
   </details>`;
 }
 
-// The menu closes on a click elsewhere, or with Escape
+// Email button: lets the user pick Gmail, Outlook or their default mail app
+function mailChoice(email, cid) {
+  const to = encodeURIComponent(email);
+  return `
+  <details class="mail-choice">
+    <summary class="contact-btn">${IC.mail} Email ${IC.chevSmall}</summary>
+    <div class="mail-menu">
+      <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${to}" target="_blank" rel="noopener" onclick="trackContact('${esc(cid)}','gmail')">Gmail</a>
+      <a href="https://outlook.live.com/mail/0/deeplink/compose?to=${to}" target="_blank" rel="noopener" onclick="trackContact('${esc(cid)}','outlook')">Outlook</a>
+      <a href="mailto:${esc(email)}" onclick="trackContact('${esc(cid)}','mailto')">Default mail app</a>
+    </div>
+  </details>`;
+}
+
+// The menus close on a click elsewhere, or with Escape
 function closeProfileMenu() { document.querySelector('.profile[open]')?.removeAttribute('open'); }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.profile')) closeProfileMenu(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeProfileMenu(); });
+function closeMailMenus(except) { document.querySelectorAll('.mail-choice[open]').forEach(d => { if (d !== except) d.removeAttribute('open'); }); }
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.profile')) closeProfileMenu();
+  closeMailMenus(e.target.closest('.mail-choice'));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeProfileMenu(); closeMailMenus(); } });
 
 // ── Page: Loading ──────────────────────────────────────────────
 function pageLoading() {
-  return `<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;flex-direction:column;gap:14px">
-    ${LOGO.replace('class="navbar-logo"','style="width:48px;height:48px"')}
-    <p style="font-size:15px;color:var(--muted);font-weight:500">Loading…</p>
+  return `<div class="loading-screen" role="status" aria-label="Loading">
+    ${LOGO.replace('class="navbar-logo"','class="loading-logo"')}
+    <div class="skel-stack" aria-hidden="true">
+      <div class="skel skel-title"></div>
+      <div class="skel skel-bar"></div>
+      <div class="skel-grid">${'<div class="skel skel-card"></div>'.repeat(6)}</div>
+    </div>
   </div>`;
 }
+
+// Stylised campus skyline for the login page (replace it with a photo through --hero-image in styles.css)
+const HERO_ART = `
+<svg class="hero-art" viewBox="0 0 600 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle cx="470" cy="80" r="62" fill="#F6D58E" opacity=".12"/>
+  <circle cx="470" cy="80" r="36" fill="#F6D58E" opacity=".92"/>
+  <g fill="#fff" opacity=".09">
+    <rect x="20" y="120" width="90" height="140"/><rect x="118" y="92" width="64" height="168"/>
+    <path d="M196 260V118l42-30 42 30v142z"/><rect x="296" y="132" width="112" height="128"/>
+    <rect x="418" y="100" width="78" height="160"/><rect x="504" y="146" width="96" height="114"/>
+  </g>
+  <g fill="#1E4430">
+    <path d="M-6 172 60 130l66 42v88H-6z"/><path d="M124 152 180 114l56 38v108H124z"/>
+    <path d="M244 182 295 148l51 34v78h-102z"/><path d="M354 142 420 100l66 42v118H354z"/>
+    <path d="M494 177 550 142l56 35v83H494z"/><rect y="246" width="600" height="14" fill="#17382A"/>
+  </g>
+  <g fill="#2F6B4B"><circle cx="126" cy="218" r="22"/><circle cx="247" cy="228" r="18"/><circle cx="348" cy="224" r="20"/><circle cx="490" cy="222" r="22"/></g>
+  <g fill="#F6D58E" opacity=".75">
+    <rect x="30" y="190" width="14" height="18" rx="2"/><rect x="76" y="190" width="14" height="18" rx="2"/>
+    <rect x="148" y="176" width="14" height="18" rx="2"/><rect x="194" y="176" width="14" height="18" rx="2"/>
+    <rect x="262" y="200" width="14" height="18" rx="2"/><rect x="306" y="200" width="14" height="18" rx="2"/>
+    <rect x="378" y="166" width="14" height="18" rx="2"/><rect x="424" y="166" width="14" height="18" rx="2"/><rect x="448" y="204" width="14" height="18" rx="2"/>
+    <rect x="516" y="196" width="14" height="18" rx="2"/><rect x="562" y="196" width="14" height="18" rx="2"/>
+  </g>
+</svg>`;
 
 // ── Page: Login ─────────────────────────────────────────────────
 function pageLogin() {
@@ -289,6 +467,7 @@ function pageLogin() {
 ${navbar('login')}
 <div class="login-layout">
   <div class="login-hero">
+    ${HERO_ART}
     <h1>Something wrong in your house? Find the right person in a few clicks.</h1>
     <p>Search your problem, tell us which house you live in, and get the email or phone number of the staff member who can actually help.</p>
     <span class="tagline">For residents of the Cité internationale universitaire de Paris</span>
@@ -371,19 +550,15 @@ function pageStep1() {
   return `
 ${navbar('app')}
 <div class="page-wrap">
-  <div class="emergency-bar">
-    <span class="emergency-text">${IC.warn}<span><strong>Emergency?</strong> Fire, flooding or a safety threat</span></span>
-    <span class="emergency-calls">
-      <a class="emergency-call" href="tel:112">Call <strong>112</strong></a>
-      <a class="emergency-call" href="tel:${SECURITY_PHONE.replace(/ /g, '')}">CIUP security 24/7 <strong class="emergency-number">${SECURITY_PHONE}</strong></a>
-    </span>
-  </div>
-
-  <div class="step-label">STEP 1 OF 3</div>
+  ${stepProgress(1)}
   <h1 class="page-title">What do you need help with?</h1>
-  <p class="page-subtitle">Type a few words or pick a common problem below.</p>
-
-  <div class="search-label">Search for a problem or a person</div>
+  ${state.user?.house ? '' : `<div class="house-banner">
+    <div><strong>Which house do you live in?</strong><span>Save it once and we'll remember it for next time.</span></div>
+    <select class="form-select" aria-label="Your house" onchange="saveHouse(this.value)">
+      <option value="" disabled selected>Choose your house…</option>
+      ${HOUSES.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}
+    </select>
+  </div>`}
   <div class="search-row">
     <div class="search-input-wrap">
       <span class="search-icon">${IC.search}</span>
@@ -412,8 +587,7 @@ ${navbar('app')}
   <section class="map-section">
     <div class="map-head">
       <div>
-        <h2 class="map-title">Looking for a place, not a person?</h2>
-        <p class="map-sub">Explore the 3D campus map: houses, restaurants, sports, services and transport.</p>
+        <h2 class="map-title">Campus 3D map</h2>
       </div>
       <a class="map-fullscreen" href="cite-u-3d/index.html">Open full screen ${IC.arrowRight}</a>
     </div>
@@ -426,88 +600,134 @@ ${navbar('app')}
 }
 
 // ── Page: Step 2 ────────────────────────────────────────────────
-function step2Summary() {
-  const house  = state.selectedHouse || '—';
-  const staff  = state.selectedStaffType === "I don't know" ? 'Best match' : state.selectedStaffType;
-  const intent = state.selectedIntent;
-  return `${esc(house)} · ${esc(staff)} · ${esc(intent)}`;
+// "For <house>" line shared by steps 2 and 3, with a way to look at another house without changing the account
+function houseContext() {
+  const own   = state.user?.house;
+  const other = own && state.selectedHouse !== own;
+  const pin   = icon('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', 16);
+  return `
+  <div class="house-context">
+    <div class="hc-row">
+      <span class="hc-label">${pin} For <strong>${esc(state.selectedHouse)}</strong></span>
+      ${other ? `<button class="link" type="button" onclick="setViewedHouse(state.user.house)">Back to my house</button>` : ''}
+      <details class="hc-change">
+        <summary class="link">Another house?</summary>
+        <select class="form-select" aria-label="House to look at" onchange="setViewedHouse(this.value)">
+          ${HOUSES.map(h => `<option value="${esc(h)}" ${h === state.selectedHouse ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+        </select>
+      </details>
+    </div>
+    ${other ? '<div class="hc-note">This is not your house. Your account is unchanged.</div>' : ''}
+  </div>`;
+}
+
+function setViewedHouse(name) {
+  if (!name) return;
+  state.selectedHouse = name;
+  if (name !== state.user?.house) track('other_house', { topic: state.selectedProblem?.key });
+  renderApp();
+}
+
+// Answers for the topic of the search: same for every house unless an answer names one
+function answersFor(problem) {
+  const key  = problem?.key || 'reception';
+  const list = QUICK_ANSWERS.filter(q => q.key === key && (!q.house || q.house === state.selectedHouse));
+  if (state.selectedQaId) list.sort((x, y) => (y.id === state.selectedQaId) - (x.id === state.selectedQaId));
+  return list;
+}
+
+function qaCardHtml(q, i) {
+  const id = esc(q.id);
+  return `
+  <details class="qa-card" ${i === 0 ? 'open' : ''}>
+    <summary onclick="trackAnswerOpen('${id}', this)">
+      <span class="qa-icon">${IC.ddQA}</span>
+      <span class="qa-q">${esc(q.question)}</span>
+      <span class="qa-chev">${IC.chevSmall}</span>
+    </summary>
+    <div class="qa-body">
+      <p class="qa-a">${esc(q.answer)}</p>
+      ${q.provisional ? '<span class="qa-prov" title="This text will be replaced by the CIUP teams">Provisional answer</span>' : ''}
+      <div class="qa-feedback" id="fb-${id}">
+        <span>Did this help?</span>
+        <button class="chip" type="button" onclick="answerFeedback('${id}', true)">Yes</button>
+        <button class="chip" type="button" onclick="answerFeedback('${id}', false)">No, show me contacts</button>
+      </div>
+    </div>
+  </details>`;
 }
 
 function pageStep2() {
-  const p = state.selectedProblem;
+  const p    = state.selectedProblem;
+  const list = answersFor(p);
+  const name = p?.name || state.search || 'your problem';
   return `
 ${navbar('app')}
 <div class="page-wrap">
   <button class="back-btn" onclick="navigate('step1')">${IC.back} Back to search</button>
-  <div class="step-label">STEP 2 OF 3</div>
-  <h1 class="page-title">Tell us a bit more</h1>
+  ${stepProgress(2)}
+  <h1 class="page-title">Quick answers</h1>
   <div class="searched-for">
-    You searched for <span class="searched-tag">${esc(p?.name || state.search || 'your problem')}</span>
+    You searched for <span class="searched-tag">${esc(name)}</span>
   </div>
+  ${houseContext()}
 
-  <div class="filter-card">
-    <div class="filter-title">Which house do you live in?</div>
-    <div class="filter-hint">Most staff work for one house, so this decides who you reach.</div>
-    <select class="form-select" id="house-sel" onchange="state.selectedHouse=this.value;refreshBar()">
-      ${HOUSES.map(h => `<option value="${esc(h)}" ${h===state.selectedHouse?'selected':''}>${esc(h)}</option>`).join('')}
-    </select>
-  </div>
+  ${list.length
+    ? `<div class="qa-list">${list.map(qaCardHtml).join('')}</div>`
+    : `<div class="qa-empty">We don't have a quick answer for this yet. The team below can help you directly.</div>`}
 
-  <div class="filter-card">
-    <div class="filter-title">What kind of staff are you trying to reach?</div>
-    <div class="filter-hint">Not sure? Leave it on "I don't know" and we'll suggest the best fit.</div>
-    <div class="chips">
-      ${STAFF_TYPES.map((t, i) => {
-        const active = state.selectedStaffType === t;
-        return `<button class="chip ${active?'active':''}" onclick="setStaffType(${i})">${active?'✓ ':''}${esc(t)}</button>`;
-      }).join('')}
-    </div>
-  </div>
-
-  <div class="filter-card">
-    <div class="filter-title">What do you want to do?</div>
-    <div class="filter-hint">This helps us put the most suitable contact first.</div>
-    <div class="chips">
-      ${INTENTS.map((t, i) => {
-        const active = state.selectedIntent === t;
-        return `<button class="chip ${active?'active':''}" onclick="setIntent(${i})">${active?'✓ ':''}${esc(t)}</button>`;
-      }).join('')}
-    </div>
-  </div>
-
-  <div class="step2-bar" id="step2-bar">
+  <div class="qa-cta">
     <div>
-      <div class="step2-bar-label">Ready to see who can help</div>
-      <div class="step2-bar-summary" id="bar-summary">${step2Summary()}</div>
+      <div class="qa-cta-title">${list.length ? 'Still need help?' : 'Who can help you'}</div>
+      <div class="qa-cta-sub">See who to contact and how to reach them.</div>
     </div>
-    <button class="step2-bar-btn" onclick="doShowContacts()">Show contacts ${IC.arrowRight}</button>
+    <button class="btn btn-primary qa-cta-btn" onclick="doShowContacts()">Show contacts ${IC.arrowRight}</button>
   </div>
 </div>`;
 }
 
+function trackAnswerOpen(id, summaryEl) {
+  if (!summaryEl.parentElement.open) track('answer_open', { qaId: id, topic: state.selectedProblem?.key });
+}
+
+function answerFeedback(id, helpful) {
+  track(helpful ? 'answer_helpful' : 'answer_not_helpful', { qaId: id, topic: state.selectedProblem?.key });
+  if (!helpful) { doShowContacts(); return; }
+  const el = document.getElementById('fb-' + id);
+  if (el) el.innerHTML = `<span class="qa-thanks">Glad it helped!</span> <button class="link" type="button" onclick="navigate('step1',{search:'',selectedProblem:null})">Start a new search</button>`;
+}
+
+function trackContact(cid, via) { track('contact_click', { topic: cid, meta: { via } }); }
+
 // ── Page: Step 3 (accordion) ────────────────────────────────────
 function pageStep3() {
   const r    = state.results;
-  const tags = [
-    state.selectedProblem?.name,
-    state.selectedHouse,
-    state.selectedStaffType !== "I don't know" ? state.selectedStaffType : null,
-    state.selectedIntent,
-  ].filter(Boolean);
+  const tags = [state.selectedProblem?.name].filter(Boolean);
 
   return `
 ${navbar('app')}
 <div class="page-wrap">
-  <button class="back-btn" onclick="navigate('step2')">${IC.back} Change details</button>
-  <div class="step-label">STEP 3 OF 3</div>
-  <h1 class="page-title">${r.length} contact${r.length!==1?'s':''} can help you</h1>
-  <p class="page-subtitle" style="margin-bottom:20px">Choose a contact to see their details.</p>
+  <button class="back-btn" onclick="navigate('step2')">${IC.back} Back to answers</button>
+  ${stepProgress(3)}
+  <h1 class="page-title">${r.length ? `${r.length} contact${r.length!==1?'s':''} can help you` : 'No contact found'}</h1>
+  ${r.length ? '<p class="page-subtitle" style="margin-bottom:20px">Choose a contact to see their details.</p>' : ''}
 
   <p class="search-summary">${tags.map(esc).join(' · ')}</p>
+  ${houseContext()}
 
+  ${r.length ? `
   <div class="acc-cards">
     ${r.map((c, i) => accCardHtml(c, i, i === state.expandedCard)).join('')}
   </div>
+  ${state.moreContacts ? '' : `<button class="link more-contacts" id="more-btn" type="button" onclick="showMoreContacts()">Not the right person? See the other contacts</button>`}
+
+  ${routeSectionHtml()}` : `
+  <div class="empty-state">
+    <span class="empty-icon">${icon('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/><path d="M8 11h6"/>', 26)}</span>
+    <h2>We couldn't find a matching contact</h2>
+    <p>We don't have a contact for this topic yet. Try another search and we'll suggest the best fit.</p>
+    <button class="btn btn-primary empty-btn" onclick="navigate('step1')">New search</button>
+  </div>`}
 
   <div class="new-search" style="margin-top:24px">
     Not what you need?
@@ -519,11 +739,16 @@ ${navbar('app')}
 function accCardHtml(c, idx, expanded) {
   const isBest     = idx === 0;
   const houseLabel = c.wholeCampus ? 'Whole campus' : state.selectedHouse;
+  const status     = openStatus(c);
 
   const header = `
     <div class="acc-header" onclick="toggleCard(${idx})">
+      <span class="acc-avatar">${icon(CONTACT_ICONS[c.id] || DEFAULT_ICON, 22)}</span>
       <div class="acc-header-left">
-        ${isBest ? '<div class="best-badge" style="margin-bottom:8px">Best match</div>' : ''}
+        <div class="acc-badges">
+          ${isBest ? '<span class="best-badge">Best match</span>' : ''}
+          ${status ? `<span class="status-badge ${status.open ? 'is-open' : 'is-closed'}"><i></i>${esc(status.text)}</span>` : ''}
+        </div>
         <div class="acc-name">${esc(c.name)}</div>
         <div class="acc-subtitle">${esc(houseLabel)} · ${esc(c.subtitle)}</div>
       </div>
@@ -555,15 +780,10 @@ function accCardHtml(c, idx, expanded) {
         ${c.phone ? `<div><strong>Phone</strong> ${phoneLink(c.phone)}</div>` : ''}
       </div>
       <div class="acc-actions">
-        ${c.phone ? `<a class="contact-btn" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ''))}">${IC.phone} Call</a>` : ''}
-        ${c.email ? `<a class="contact-btn" href="mailto:${esc(c.email)}">${IC.mail} Email</a>` : ''}
-        ${c.email ? `<button class="btn-copy-email" id="copy-btn-${idx}" onclick="copyEmail('${esc(c.email)}',${idx})">${IC.copy} Copy email</button>` : ''}
+        ${c.phone ? `<a class="contact-btn" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ''))}" onclick="trackContact('${esc(c.id)}','call')">${IC.phone} Call</a>` : ''}
+        ${c.email ? mailChoice(c.email, c.id) : ''}
+        ${c.email ? `<button class="btn-copy-email" id="copy-btn-${idx}" onclick="trackContact('${esc(c.id)}','copy');copyEmail('${esc(c.email)}',${idx})">${IC.copy} Copy email</button>` : ''}
       </div>
-    </div>` : '';
-
-  const warnBox = !c.alwaysOpen ? `
-    <div class="acc-warn">
-      Outside opening hours? For urgent issues, call CIUP security at ${phoneLink(SECURITY_PHONE)} (24/7).
     </div>` : '';
 
   return `
@@ -572,7 +792,6 @@ function accCardHtml(c, idx, expanded) {
       <div class="acc-body">
         ${infoGrid}
         ${contactRow}
-        ${warnBox}
       </div>
     </div>`;
 }
@@ -583,6 +802,8 @@ function doSearch() {
   if (!q) return;
   state.search = q;
   state.selectedProblem = searchByQuery(q);
+  state.selectedQaId = null;
+  track('search', { query: q, topic: state.selectedProblem?.key, meta: { source: 'typed', matched: !!matchContact(q) } });
   navigate('step2');
 }
 
@@ -590,34 +811,36 @@ function selectProblem(idx) {
   const p = COMMON_PROBLEMS[idx];
   state.selectedProblem = p;
   state.search = p.name;
+  state.selectedQaId = null;
+  track('search', { query: p.name, topic: p.key, meta: { source: 'common', matched: true } });
   navigate('step2');
 }
 
-function setStaffType(idx) {
-  state.selectedStaffType = STAFF_TYPES[idx];
-  renderApp();
-}
-
-function setIntent(idx) {
-  state.selectedIntent = INTENTS[idx];
-  renderApp();
-}
-
-function refreshBar() {
-  const el = document.getElementById('bar-summary');
-  if (el) el.textContent = step2Summary().replace(/&amp;/g,'&').replace(/&#x27;/g,"'");
-}
-
 function doShowContacts() {
-  const sel = document.getElementById('house-sel');
-  if (sel) state.selectedHouse = sel.value;
-  state.results      = buildResults(state.selectedProblem, state.selectedStaffType);
+  state.results      = buildResults(state.selectedProblem);
   state.expandedCard = 0;
+  state.routeCard    = 0;
+  state.moreContacts = false;
+  track('contacts_view', { topic: state.selectedProblem?.key, meta: { from: 'answers' } });
   navigate('step3');
+}
+
+// "Not the right person?": add every other contact (except security) after the suggested ones
+function showMoreContacts() {
+  const shown  = new Set(state.results.map(c => c.id));
+  const others = Object.values(CONTACTS).filter(c => !shown.has(c.id) && c.id !== 'security');
+  state.results      = [...state.results, ...others];
+  state.moreContacts = true;
+  track('more_contacts', { topic: state.selectedProblem?.key });
+  document.getElementById('more-btn')?.remove();
+  const cardsEl = document.querySelector('.acc-cards');
+  if (cardsEl) cardsEl.innerHTML = state.results.map((c, i) => accCardHtml(c, i, i === state.expandedCard)).join('');
 }
 
 function toggleCard(idx) {
   state.expandedCard = state.expandedCard === idx ? null : idx;
+  // The route map follows the contact that was opened last
+  if (state.expandedCard !== null && state.routeCard !== state.expandedCard) { state.routeCard = state.expandedCard; updateRoute(); }
   // Re-render only the cards section to avoid scroll-to-top
   const cardsEl = document.querySelector('.acc-cards');
   if (cardsEl) {
@@ -678,7 +901,11 @@ function updateDropdown() {
     qa.question.toLowerCase().includes(q) || qa.keywords.some(k => k.includes(q))
   );
 
-  if (!matchProblems.length && !matchQA.length) { dd.style.display = 'none'; return; }
+  if (!matchProblems.length && !matchQA.length) {
+    dd.innerHTML = `<div class="dd-empty">No suggestion for “${esc(q)}”. Press <strong>Search</strong> and we'll point you to the best team.</div>`;
+    dd.style.display = 'block';
+    return;
+  }
 
   let html = '';
   if (matchProblems.length) {
@@ -719,7 +946,153 @@ function selectQuickAnswer(qaId) {
   if (!qa) return;
   state.search = qa.question;
   state.selectedProblem = { name: qa.question, dept: CONTACTS[qa.key]?.role || '', key: qa.key };
+  state.selectedQaId = qa.id;
+  track('search', { query: qa.question, topic: qa.key, qaId: qa.id, meta: { source: 'suggestion', matched: true } });
   navigate('step2');
+}
+
+// ── Page: Admin (usage dashboard) ──────────────────────────────
+// Read-only view of the anonymous events. Access is enforced by the database (row-level security),
+// this page just hides itself from non-admins.
+let adminEvents = [];
+
+function pageAdmin() {
+  return `
+${navbar('app')}
+<div class="page-wrap admin-page">
+  <button class="back-btn" onclick="navigate('step1')">${IC.back} Back to the site</button>
+  <h1 class="page-title">Usage dashboard</h1>
+  <p class="page-subtitle">What residents search for and whether the answers help. Anonymous: no names or emails are stored.</p>
+  <div class="admin-range">
+    ${[7, 30, 90].map(d => `<button class="chip ${state.adminDays === d ? 'active' : ''}" onclick="setAdminDays(${d})">Last ${d} days</button>`).join('')}
+    <button class="btn btn-outline btn-sm" id="csv-btn" type="button" onclick="downloadEvents()" disabled>Download CSV</button>
+  </div>
+  <div id="admin-body" aria-live="polite">
+    <div class="skel-stack"><div class="skel skel-bar"></div><div class="skel-grid">${'<div class="skel skel-card"></div>'.repeat(3)}</div></div>
+  </div>
+</div>`;
+}
+
+function setAdminDays(d) { state.adminDays = d; renderApp(); }
+
+async function loadAdmin() {
+  const body = document.getElementById('admin-body');
+  if (!body) return;
+  const since = new Date(Date.now() - state.adminDays * 864e5).toISOString();
+  const events = [];
+  // The API returns at most 1000 rows per request: read page by page (capped at 10,000 events)
+  for (let from = 0; from < 10000; from += 1000) {
+    const { data, error } = await supabaseClient.from('search_events')
+      .select('created_at, event, query, topic, qa_id, house_id, meta')
+      .gte('created_at', since).order('created_at', { ascending: false }).range(from, from + 999);
+    if (state.view !== 'admin') return;
+    if (error) {
+      body.innerHTML = `<div class="empty-state"><h2>The data could not be loaded</h2><p>Check that the SQL migration has been run and that your account is marked as admin.</p></div>`;
+      return;
+    }
+    events.push(...data);
+    if (data.length < 1000) break;
+  }
+  adminEvents = events;
+  document.getElementById('csv-btn')?.removeAttribute('disabled');
+  body.innerHTML = adminHtml(events);
+}
+
+const pctOf = (n, d) => d ? Math.round(n / d * 100) + '%' : '—';
+
+function barRows(rows, empty = 'No data yet.') {
+  if (!rows.length) return `<p class="admin-empty">${empty}</p>`;
+  const max = Math.max(...rows.map(r => r[1]));
+  return `<div class="bars">${rows.map(([label, n, extra]) => `
+    <div class="bar-row" title="${esc(label)}: ${n}">
+      <span class="bar-label">${esc(label)}${extra ? ` <em>${esc(extra)}</em>` : ''}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${Math.max(2, n / max * 100)}%"></span></span>
+      <span class="bar-val">${n}</span>
+    </div>`).join('')}</div>`;
+}
+
+function countBy(list, keyFn) {
+  const m = new Map();
+  for (const x of list) { const k = keyFn(x); if (k == null || k === '') continue; m.set(k, (m.get(k) || 0) + 1); }
+  return [...m.entries()].sort((p, q) => q[1] - p[1]);
+}
+
+function adminHtml(events) {
+  const of_       = name => events.filter(e => e.event === name);
+  const searches  = of_('search');
+  const unmatched = searches.filter(e => e.meta?.matched === false);
+  const yes = of_('answer_helpful').length, no = of_('answer_not_helpful').length;
+  const houseName = id => Object.keys(HOUSE_IDS).find(n => HOUSE_IDS[n] === id) || 'Unknown';
+  const topicName = k => CONTACTS[k]?.name || k;
+  const norm      = q => String(q || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+  const kpi = (label, value, sub = '') => `<div class="kpi"><div class="kpi-val">${value}</div><div class="kpi-label">${label}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ''}</div>`;
+  const kpis = [
+    kpi('Searches', searches.length),
+    kpi('Not understood', pctOf(unmatched.length, searches.length), `${unmatched.length} searches with no matching topic`),
+    kpi('Answer helped', pctOf(yes, yes + no), `${yes} yes · ${no} no`),
+    kpi('Went on to contacts', pctOf(of_('contacts_view').length, searches.length)),
+    kpi('Contact actions', of_('contact_click').length, 'call, email or copy'),
+  ].join('');
+
+  const topQueries = countBy(searches, e => norm(e.query)).slice(0, 15)
+    .map(([q, n]) => [q, n, searches.find(e => norm(e.query) === q)?.meta?.matched === false ? 'not understood' : '']);
+  const topUnmatched = countBy(unmatched, e => norm(e.query)).slice(0, 15);
+
+  // Per answer: opened / helped / not helped
+  const ids = [...new Set(events.filter(e => e.qa_id).map(e => e.qa_id))];
+  const answerRows = ids.map(id => {
+    const mine = events.filter(e => e.qa_id === id);
+    const o = mine.filter(e => e.event === 'answer_open').length;
+    const y = mine.filter(e => e.event === 'answer_helpful').length;
+    const n = mine.filter(e => e.event === 'answer_not_helpful').length;
+    return { q: QUICK_ANSWERS.find(x => String(x.id) === id)?.question || `(answer ${id}, removed)`, o, y, n };
+  }).sort((p, q) => (q.y + q.n + q.o) - (p.y + p.n + p.o));
+
+  // Searches per day (a column per day over the chosen period)
+  const days = [];
+  for (let i = state.adminDays - 1; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+  const perDay = Object.fromEntries(days.map(d => [d, 0]));
+  searches.forEach(e => { const d = e.created_at.slice(0, 10); if (d in perDay) perDay[d]++; });
+  const maxDay = Math.max(1, ...Object.values(perDay));
+  const spark = `<div class="spark" role="img" aria-label="Searches per day">${days.map(d =>
+    `<span class="spark-col" title="${d}: ${perDay[d]} search${perDay[d] === 1 ? '' : 'es'}" style="height:${Math.max(3, perDay[d] / maxDay * 100)}%"></span>`).join('')}</div>
+    <div class="spark-axis"><span>${days[0]}</span><span>${days[days.length - 1]}</span></div>`;
+
+  return `
+  <div class="kpis">${kpis}</div>
+  <div class="admin-grid">
+    <section class="admin-card wide"><h2>Searches per day</h2>${spark}</section>
+    <section class="admin-card"><h2>Most frequent searches</h2>${barRows(topQueries)}</section>
+    <section class="admin-card"><h2>Searches we did not understand</h2>
+      <p class="admin-hint">These went to Reception by default: the best candidates for new answers or keywords.</p>
+      ${barRows(topUnmatched, 'None. Every search matched a topic.')}</section>
+    <section class="admin-card"><h2>By topic</h2>${barRows(countBy(searches, e => e.topic).map(([k, n]) => [topicName(k), n]))}</section>
+    <section class="admin-card"><h2>By house</h2>${barRows(countBy(events, e => e.house_id).map(([id, n]) => [houseName(id), n]))}
+      <p class="admin-hint">All events, including the houses residents looked at.</p></section>
+    <section class="admin-card wide"><h2>Answers: do they help?</h2>
+      ${answerRows.length ? `<div class="table-wrap"><table class="admin-table">
+        <thead><tr><th>Answer</th><th>Opened</th><th>Helped</th><th>Not helped</th><th>Helped %</th></tr></thead>
+        <tbody>${answerRows.map(r => `<tr><td>${esc(r.q)}</td><td>${r.o}</td><td>${r.y}</td><td>${r.n}</td><td>${pctOf(r.y, r.y + r.n)}</td></tr>`).join('')}</tbody>
+      </table></div>` : '<p class="admin-empty">No answer has been opened yet.</p>'}
+    </section>
+  </div>
+  <p class="admin-hint">${events.length} events in this period${events.length >= 10000 ? ' (capped at 10,000: shorten the period)' : ''}.</p>`;
+}
+
+function downloadEvents() {
+  const cell = v => {
+    let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stops spreadsheets from running a search text as a formula
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const houseName = id => Object.keys(HOUSE_IDS).find(n => HOUSE_IDS[n] === id) || '';
+  const head = ['created_at', 'event', 'query', 'topic', 'qa_id', 'house', 'meta'];
+  const rows = adminEvents.map(e => [e.created_at, e.event, e.query, e.topic, e.qa_id, houseName(e.house_id), e.meta].map(cell).join(','));
+  const blob = new Blob(['\ufeff' + [head.join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `fast-track-usage-${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 // ── Keyboard / event wiring ────────────────────────────────────
@@ -740,14 +1113,20 @@ function attachKeys() {
 }
 
 // ── Render ─────────────────────────────────────────────────────
-const AUTH_VIEWS = ['step1','step2','step3'];
+const AUTH_VIEWS = ['step1','step2','step3','admin'];
 
 function renderApp() {
   if (AUTH_VIEWS.includes(state.view) && !state.user) state.view = 'login';
+  if (state.view === 'admin' && !state.user?.isAdmin) state.view = 'step1';
   const pages = { loading: pageLoading, login: pageLogin, register: pageRegister,
-                  step1: pageStep1, step2: pageStep2, step3: pageStep3 };
-  document.getElementById('app').innerHTML = (pages[state.view] || pageLogin)();
+                  step1: pageStep1, step2: pageStep2, step3: pageStep3, admin: pageAdmin };
+  const root = document.getElementById('app');
+  root.classList.toggle('anim', animateNext);
+  animateNext = false;
+  root.innerHTML = (pages[state.view] || pageLogin)();
   attachKeys();
+  if (state.view === 'step3') updateRoute();
+  if (state.view === 'admin') loadAdmin();
 }
 
 // ── Spin animation ─────────────────────────────────────────────
@@ -764,14 +1143,7 @@ async function initApp() {
   ]);
   const session = sessionResult?.data?.session;
   if (session) {
-    const { data: profile } = await supabaseClient
-      .from('profiles').select('name, house').eq('id', session.user.id).single();
-    state.user = {
-      name:  profile?.name  || session.user.email.split('@')[0],
-      email: session.user.email,
-      house: profile?.house || HOUSES[0],
-    };
-    state.selectedHouse = state.user.house;
+    await loadProfile(session.user);
     navigate('step1');
   } else {
     navigate('login');

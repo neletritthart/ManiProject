@@ -16,10 +16,12 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
 <link rel="stylesheet" href="cite-u-3d.css">
 </head>
 <body>
 <div id="scene"><div class="loading" data-i18n="loading">Building the model…</div></div>
+<div id="map2d" hidden></div>
 <div id="labels"></div>
 <div class="tip" id="tip" hidden></div>
 
@@ -29,7 +31,7 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
     </button>
     <div class="eyebrow" data-i18n="eyebrow">Paris 14th · Boulevard Jourdan</div>
-    <h1>Cité U <span data-i18n="in3d">in 3D</span></h1>
+    <h1>Cité U <span data-i18n="inView">in 3D</span></h1>
     <p class="sub" data-i18n="sub"></p>
   </div>
   <div class="controls">
@@ -45,17 +47,25 @@
 </button>
 
 <div class="tools">
-  <a class="btn back" href="../index.html" style="text-decoration:none">← Fast Track</a>
+  <a class="btn back" href="../index.html" style="text-decoration:none" aria-label="Fast Track"><span aria-hidden="true">←</span><span class="back-text"> Fast Track</span></a>
   <button class="btn" id="reset" type="button" data-i18n="overview">Overview</button>
+  <div class="lang view" role="group" aria-label="View" data-i18n-label="view">
+    <button type="button" data-view="3d">3D</button>
+    <button type="button" data-view="2d">2D</button>
+  </div>
   <div class="lang" role="group" aria-label="Language" data-i18n-label="language">
     <button type="button" data-lang="en" lang="en" title="English">EN</button>
     <button type="button" data-lang="fr" lang="fr" title="Français">FR</button>
   </div>
 </div>
 <div class="credit"><span data-i18n="data">Data ©</span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-i18n="osm">OpenStreetMap contributors</a> · <span data-i18n="heights">some heights are estimated</span></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="geo.js"></script>
+<script src="map2d.js"></script>
 <script src="cite-u-3d.js"></script>
 </body>
 </html>
