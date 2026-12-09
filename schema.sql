@@ -5,6 +5,9 @@
 --
 -- TIP: In Auth → Providers → Email, disable "Confirm email"
 -- during development so sign-ups work instantly.
+--
+-- THEN run migrations/001_house_link_answers_tracking.sql (house linked to the
+-- account, quick answers, usage tracking). The site needs it.
 -- ============================================================
 
 -- ── 1. houses ───────────────────────────────────────────────────

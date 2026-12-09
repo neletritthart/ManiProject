@@ -3,8 +3,10 @@ const $ = s => document.querySelector(s);
 // ---------- languages ----------
 const STR = {
   en: {
-    title: 'Cité U in 3D', panel: 'Campus guide', eyebrow: 'Paris 14th · Boulevard Jourdan', in3d: 'in 3D',
+    title: 'Cité U in 3D', title2d: 'Cité U in 2D', panel: 'Campus guide', eyebrow: 'Paris 14th · Boulevard Jourdan', inView: 'in 3D', inView2d: 'in 2D',
     sub: 'Preview generated from OpenStreetMap. Rotate the model, click a house or a place to find it.',
+    sub2d: 'Flat map from OpenStreetMap. Drag the map, click a house or a place to find it.',
+    view: 'View', no2d: 'The 2D map could not be loaded. Check your internet connection.',
     search: 'Search for a house, a service…', searchLabel: 'Search', overview: 'Overview', language: 'Language',
     hide: 'Hide panel', show: 'Show guide', data: 'Data ©', osm: 'OpenStreetMap contributors', heights: 'some heights are estimated',
     loading: 'Building the model…', loadError: 'Could not load the model',
@@ -14,8 +16,10 @@ const STR = {
     osmLink: 'View on OpenStreetMap', unnamed: 'Building with no name in OSM'
   },
   fr: {
-    title: 'Cité U en 3D', panel: 'Guide du campus', eyebrow: 'Paris 14e · Boulevard Jourdan', in3d: 'en 3D',
+    title: 'Cité U en 3D', title2d: 'Cité U en 2D', panel: 'Guide du campus', eyebrow: 'Paris 14e · Boulevard Jourdan', inView: 'en 3D', inView2d: 'en 2D',
     sub: 'Aperçu généré depuis OpenStreetMap. Fais tourner la maquette, clique une maison ou un lieu pour le retrouver.',
+    sub2d: 'Plan à plat issu d’OpenStreetMap. Déplace la carte, clique une maison ou un lieu pour le retrouver.',
+    view: 'Vue', no2d: 'Impossible de charger la carte 2D. Vérifie ta connexion internet.',
     search: 'Chercher une maison, un service…', searchLabel: 'Chercher', overview: 'Vue d’ensemble', language: 'Langue',
     hide: 'Masquer le panneau', show: 'Afficher le guide', data: 'Données ©', osm: 'contributeurs OpenStreetMap', heights: 'hauteurs parfois estimées',
     loading: 'Construction de la maquette…', loadError: 'Impossible de charger la maquette',
@@ -28,8 +32,10 @@ const STR = {
 // English by default (like the rest of the site); the visitor's choice is remembered.
 let lang = 'en';
 try { if (localStorage.getItem('map-lang') === 'fr') lang = 'fr'; } catch (e) { /* storage blocked */ }
-const t = k => STR[lang][k];
+let view = '3d'; // '3d' or '2d'
+const t = k => { const s = STR[lang]; return view === '2d' && s[k + '2d'] !== undefined ? s[k + '2d'] : s[k]; };
 let onLang = () => {}; // set once the map is built
+let onView = () => true; // set once the map is built; returns false if the 2D map cannot be shown
 
 function applyLang() {
   document.documentElement.lang = lang;
@@ -38,6 +44,8 @@ function applyLang() {
   for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));
   for (const el of document.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
+  document.body.classList.toggle('view-2d', view === '2d');
   onLang();
 }
 for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => {
@@ -52,6 +60,25 @@ window.addEventListener('storage', e => { if (e.key === 'map-lang' && (e.newValu
 const touch = matchMedia('(pointer: coarse)');
 const phone = matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)');
 const preview = document.documentElement.classList.contains('preview');
+
+// ---------- 3D / 2D ----------
+function toast(message) {
+  const el = $('#toast'); el.textContent = message; el.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+// The embedded preview is always the 3D picture; otherwise the visitor's last choice is restored
+if (!preview) {
+  try { if ((new URLSearchParams(location.search).get('view') || localStorage.getItem('map-view')) === '2d') view = '2d'; } catch (e) { /* storage blocked */ }
+}
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => {
+  const next = b.dataset.view;
+  if (next === view) return;
+  const before = view;
+  view = next;
+  if (!onView()) { view = before; toast(t('no2d')); return; }
+  try { localStorage.setItem('map-view', view); } catch (e) { /* storage blocked */ }
+  applyLang();
+};
 
 // While the keyboard is open, the panel sits at the top and fits in the space left above the keyboard
 const input = $('#q');
@@ -277,7 +304,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     scene.fog = new THREE.Fog(css('--g-sky'), 1600 * fit(), 4200 * fit());
     hemi.intensity = dark ? 0.55 : 0.75; sun.intensity = dark ? 0.55 : 0.9;
     accent.set(css('--accent'));
-    refreshHighlight();
+    refreshHighlight(); map2d.restyle();
   }
   const accent = new THREE.Color();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -296,7 +323,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     fly = { t: reduce ? 1 : 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: tgt.clone().add(dir.multiplyScalar(dist)), t1: tgt.clone() };
   }
-  $('#reset').onclick = () => { select(null); fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: homePos(), t1: HOME.tgt.clone() }; };
+  $('#reset').onclick = () => { select(null); if (view === '2d') return map2d.overview(); fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: homePos(), t1: HOME.tgt.clone() }; };
 
   // ---------- selection & highlight ----------
   let selected = null, hovered = null;
@@ -312,16 +339,23 @@ fetch('data.json').then(r => r.json()).then(function (D) {
   }
   function select(item) {
     selected = item;
-    refreshHighlight(); renderList(); renderCard();
+    refreshHighlight(); renderList(); renderCard(); map2d.sync();
     if (!item) return;
     endSearch();
+    focusItem(item);
+  }
+  // Moves the camera (3D) or the map (2D) to the item
+  function focusItem(item) {
     if (item.type === 'house') {
       const bs = houses.get(item.name);
       let q = [Infinity, Infinity, -Infinity, -Infinity], H = 0;
       bs.forEach(b => { q = [Math.min(q[0], b.bb[0]), Math.min(q[1], b.bb[1]), Math.max(q[2], b.bb[2]), Math.max(q[3], b.bb[3])]; H = Math.max(H, b.H); });
       item.x = (q[0] + q[2]) / 2; item.z = (q[1] + q[3]) / 2; item.y = H + 6;
       const span = Math.max(q[2] - q[0], q[3] - q[1]);
-      flyTo(new THREE.Vector3(item.x, H / 2, item.z), Math.max(170, span * 3));
+      if (view === '2d') map2d.focus(item);
+      else flyTo(new THREE.Vector3(item.x, H / 2, item.z), Math.max(170, span * 3));
+    } else if (view === '2d') {
+      map2d.focus(item);
     } else {
       // On phones, aim at the pin itself so that its name stays below the toolbar
       flyTo(new THREE.Vector3(item.x, phone.matches ? item.y : 0, item.z), 220);
@@ -330,6 +364,8 @@ fetch('data.json').then(r => r.json()).then(function (D) {
 
   // ---------- panel ----------
   const active = new Set(Object.keys(CATS));
+  CampusGeo.init(D);
+  const map2d = createMap2D({ houses, pois, cats: CATS, active, name: poiName, itemName, selected: () => selected, select });
   const chips = $('#chips');
   for (const k in CATS) {
     const b = document.createElement('button');
@@ -396,7 +432,7 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     labels.appendChild(el); return el;
   });
   const tagEl = document.createElement('div'); tagEl.className = 'tag'; tagEl.hidden = true; labels.appendChild(tagEl);
-  function renderPins() { pois.forEach((p, i) => { pinEls[i].hidden = !active.has(p.cat); }); }
+  function renderPins() { pois.forEach((p, i) => { pinEls[i].hidden = !active.has(p.cat); }); map2d.refreshFilter(); }
   const v = new THREE.Vector3();
   function placeLabels() {
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
@@ -495,6 +531,8 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   }
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  let looping = false;
+  const startLoop = () => { if (!looping) { looping = true; tick(); } };
   function tick() {
     if (fly) {
       fly.t = Math.min(1, fly.t + 0.022); const k = ease(fly.t);
@@ -506,15 +544,24 @@ fetch('data.json').then(r => r.json()).then(function (D) {
     sun.position.set(controls.target.x - 500, 800, controls.target.z + 350); sun.target.position.copy(controls.target);
     renderer.render(scene, camera);
     placeLabels();
-    if (!preview) requestAnimationFrame(tick); // the preview is a still picture: spare the battery
+    // The preview is a still picture, and the 2D view needs no 3D rendering: spare the battery
+    if (!preview && view === '3d') requestAnimationFrame(tick); else looping = false;
   }
   onLang = () => {
     for (const el of chips.children) el.querySelector('span').textContent = CATS[el.dataset.cat][lang];
     pois.forEach((p, i) => { pinEls[i].querySelector('em').textContent = poiName(p); });
     tip.hidden = true;
-    renderList(); renderCard();
+    renderList(); renderCard(); map2d.refreshLang();
   };
-  resize(); applyTheme(); onLang(); renderPins(); tick();
+  onView = () => {
+    if (view === '2d') { tip.hidden = true; return map2d.show(); }
+    map2d.hide(); resize();
+    if (selected) focusItem(selected);
+    startLoop();
+    return true;
+  };
+  resize(); applyTheme(); onLang(); renderPins();
+  if (!onView()) { view = '3d'; applyLang(); toast(t('no2d')); onView(); }
 }).catch(function (e) {
   const l = $('.loading'); if (!l) return;
   l.removeAttribute('data-i18n');

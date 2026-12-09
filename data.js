@@ -32,24 +32,6 @@ const COMMON_PROBLEMS = [
   { name: "Cleaning or kitchen",  dept: "Housekeeping",        key: "housekeeping" },
 ];
 
-const STAFF_TYPES = [
-  "I don't know",
-  "Reception",
-  "Maintenance",
-  "House administration",
-  "House director",
-  "IT support",
-  "Housekeeping",
-  "Security",
-];
-
-const INTENTS = [
-  "Report a problem",
-  "Ask a question",
-  "Make a request",
-  "Book an appointment",
-];
-
 const CONTACTS = {
   maintenance: {
     id: "maintenance",
@@ -144,31 +126,61 @@ const CONTACTS = {
   },
 };
 
+// Where a contact can be met when it is NOT inside the resident's own house.
+// `building` is a campus building name as listed on the map (cite-u-3d/data.json), and
+// `label` is shown above the route. Contacts without an entry here are shown in the resident's house.
+const CONTACT_PLACES = {
+  security: { building: 'Maison Internationale', label: 'Main CIUP gate · 17 Boulevard Jourdan' },
+};
+
+// Quick answers shown at step 2. Same for every house for now (add `house` to target one).
+// Placeholders until the CIUP teams supply the real text: the site reads the `quick_answers` table
+// in Supabase first and only falls back to this list when that table is empty or unreachable.
 const QUICK_ANSWERS = [
-  { id:'qa-radiator',  keywords:['heat','radiator','cold','warm','heating'],
+  { id:'qa-radiator', key:'maintenance', provisional:true,
+    keywords:['heat','radiator','cold','warm','heating'],
     question:'My radiator is cold. What should I check first?',
-    answer:'Check the valve at the bottom is fully open. If still cold, report it to the maintenance team.',
-    key:'maintenance' },
-  { id:'qa-hot-water', keywords:['hot water','shower','no hot water','cold water'],
+    answer:'Check that the valve at the bottom of the radiator is fully open. If it is still cold, report it to the maintenance team.' },
+  { id:'qa-hot-water', key:'maintenance', provisional:true,
+    keywords:['hot water','shower','no hot water','cold water'],
     question:'There is no hot water in the shower',
-    answer:'Wait 5 minutes and try again. If still cold, contact the maintenance team.',
-    key:'maintenance' },
-  { id:'qa-wifi',      keywords:['wifi','internet','connection','password','network','connect'],
+    answer:'Run the water for a few minutes, then try again. If it stays cold, contact the maintenance team.' },
+  { id:'qa-broken', key:'maintenance', provisional:true,
+    keywords:['broken','leak','repair','plumbing','electric'],
+    question:'Something is broken or leaking in my room',
+    answer:'Do not try to repair it yourself. Note what is broken and where, take a photo if you can, and send it to the maintenance team.' },
+  { id:'qa-wifi', key:'it', provisional:true,
+    keywords:['wifi','internet','connection','password','network','connect'],
     question:"I can't connect to the wifi",
-    answer:"Check you're using the correct network name. If the problem persists, contact IT support.",
-    key:'it' },
-  { id:'qa-locked',    keywords:['locked','locked out','key','badge','access','door'],
-    question:'I am locked out of my room',
-    answer:'Go to reception immediately. Outside opening hours, contact CIUP security.',
-    key:'reception' },
-  { id:'qa-rent',      keywords:['rent','payment','invoice','bank','transfer','charge'],
+    answer:'Check that you are using the correct network name and password. If the problem continues, contact IT support.' },
+  { id:'qa-slow', key:'it', provisional:true,
+    keywords:['slow','dropping','signal','router','ethernet'],
+    question:'My internet is slow or keeps dropping',
+    answer:'Restart your device and move closer to the access point if you can. If it keeps happening, tell IT support which room you are in.' },
+  { id:'qa-rent', key:'admin', provisional:true,
+    keywords:['rent','payment','invoice','bank','transfer','charge'],
     question:"I haven't received my rent invoice",
-    answer:'Contact the house administration by email or visit the office during opening hours.',
-    key:'admin' },
-  { id:'qa-noise',     keywords:['noise','loud','neighbour','music','party','disturb'],
+    answer:'Contact the house administration by email, or visit the office during opening hours.' },
+  { id:'qa-extend', key:'admin', provisional:true,
+    keywords:['extend','extension','room change','move room','contract'],
+    question:'I would like to extend my stay or change room',
+    answer:'Send a request to the house administration as early as possible, with your name, room number and the dates you need.' },
+  { id:'qa-locked', key:'reception', provisional:true,
+    keywords:['locked','locked out','key','badge','access','door'],
+    question:'I am locked out of my room',
+    answer:'Go to reception right away. Outside opening hours, use the emergency contacts shown at the top of the page.' },
+  { id:'qa-package', key:'reception', provisional:true,
+    keywords:['package','parcel','mail','post','delivery'],
+    question:'I am waiting for a package',
+    answer:'Parcels are kept at reception. Bring an ID when you collect it, during opening hours.' },
+  { id:'qa-noise', key:'director', provisional:true,
+    keywords:['noise','loud','neighbour','music','party','disturb'],
     question:'My neighbours are making too much noise',
-    answer:'First speak to them directly if safe to do so. If the problem continues, contact the house director.',
-    key:'director' },
+    answer:'If it is safe to do so, speak to them directly first. If the problem continues, contact the house director.' },
+  { id:'qa-clean', key:'housekeeping', provisional:true,
+    keywords:['clean','kitchen','dirty','trash','rubbish'],
+    question:'The kitchen or a shared space needs cleaning',
+    answer:'Tell housekeeping which shared space it is and when you noticed it, so they can plan a visit.' },
 ];
 
 // Maps search terms to a contact key
@@ -186,13 +198,3 @@ const SEARCH_INDEX = [
   { terms: ["secur", "emergency", "urgent", "fire", "flood", "danger", "night", "weekend"], key: "security" },
 ];
 
-// Staff-type chip label → contact key
-const STAFF_TYPE_KEY = {
-  "Reception":           "reception",
-  "Maintenance":         "maintenance",
-  "House administration":"admin",
-  "House director":      "director",
-  "IT support":          "it",
-  "Housekeeping":        "housekeeping",
-  "Security":            "security",
-};
