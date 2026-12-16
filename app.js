@@ -9,6 +9,7 @@ const state = {
   selectedHouse:     HOUSES[0],
   selectedQaId:      null, // answer picked from the search suggestions: shown first at step 2
   moreContacts:      false,
+  aboutStep:         0, // current step of the About us timeline (0-based)
   adminDays:         30,
   results:           [],
   expandedCard:      0,
@@ -97,6 +98,11 @@ function navigate(view, patch = {}) {
   Object.assign(state, patch);
   state.view = view;
   if (view === 'step1' && state.user?.house) state.selectedHouse = state.user.house;
+  if (view === 'about') {
+    if (!/^#about/.test(location.hash)) history.pushState(null, '', '#about/' + (state.aboutStep + 1));
+  } else if (/^#about/.test(location.hash)) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   animateNext = true;
   renderApp();
   window.scrollTo({ top: 0 });
@@ -294,9 +300,14 @@ function toggleTheme() {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem('ciup-theme', next); } catch (_) { /* storage blocked: the choice just won't persist */ }
 }
+function themeIcons() {
+  return {
+    moon: icon('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>'),
+    sun:  icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'),
+  };
+}
 function themeButton() {
-  const moon = icon('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>');
-  const sun  = icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>');
+  const { moon, sun } = themeIcons();
   return `<button class="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Switch between light and dark mode" title="Light / dark mode"><span class="theme-moon">${moon}</span><span class="theme-sun">${sun}</span></button>`;
 }
 
@@ -357,13 +368,19 @@ function stepProgress(n) {
 // ── Navbar ─────────────────────────────────────────────────────
 function navbar(mode) {
   let actions = '';
-  if (mode === 'login')    actions = `<button class="btn-nav" onclick="navigate('register')">Create an account</button>`;
-  if (mode === 'register') actions = `<span class="navbar-hint">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
-  if (mode === 'app')      actions = `${emergencyPill()}${themeButton()}<a class="btn-nav nav-map" href="cite-u-3d/index.html" aria-label="Campus map">${IC.map}<span class="nav-map-text"><span class="nav-map-long">Campus </span>map</span></a>${profileMenu()}`;
-  const brand = mode === 'app'
-    ? `<span class="navbar-brand clickable" onclick="navigate('step1')">${LOGO} CIUP Fast Track</span>`
+  if (mode === 'login')    actions = `${aboutLink()}<button class="btn-nav" onclick="navigate('register')">Create an account</button>`;
+  if (mode === 'register') actions = `${aboutLink()}<span class="navbar-hint">Already have an account?</span> <button class="link" onclick="navigate('login')">Log in</button>`;
+  if (mode === 'about')    actions = `<button class="btn-nav" type="button" onclick="navigate(state.user ? 'step1' : 'login')">${IC.back}<span class="nav-about-text">Back to the site</span></button>`;
+  if (mode === 'app')      actions = `${emergencyPill()}${profileMenu()}`;
+  const brand = mode === 'app' || mode === 'about'
+    ? `<span class="navbar-brand clickable" onclick="navigate(state.user ? 'step1' : 'login')">${LOGO} CIUP Fast Track</span>`
     : `<span class="navbar-brand">${LOGO} CIUP Fast Track</span>`;
   return `<nav class="navbar">${brand}<div class="navbar-actions">${mode === 'app' ? '' : themeButton()}${actions}</div></nav>`;
+}
+
+function aboutLink() {
+  const info = icon('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>');
+  return `<button class="btn-nav nav-about" type="button" onclick="navigate('about')" aria-label="About us">${info}<span class="nav-about-text">About us</span></button>`;
 }
 
 function emergencyPill() {
@@ -376,15 +393,15 @@ function emergencyPill() {
   </div>`;
 }
 
+// The menu (three bars): account, house, campus map, About us, light/dark mode, dashboard, log out
 function profileMenu() {
   const name = state.user?.name || 'Account';
+  const bars = icon('<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>', 22);
+  const { moon, sun } = themeIcons();
+  const info = icon('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>', 18);
   return `
   <details class="profile">
-    <summary class="btn-nav" aria-label="Account menu">
-      <span class="avatar">${esc(name.trim().charAt(0).toUpperCase())}</span>
-      <span class="navbar-user">${esc(name)}</span>
-      ${IC.chevSmall}
-    </summary>
+    <summary class="btn-nav menu-btn" aria-label="Menu" title="Menu">${bars}</summary>
     <div class="profile-menu">
       <div class="profile-name">${esc(name)}</div>
       <div class="profile-email">${esc(state.user?.email)}</div>
@@ -395,7 +412,15 @@ function profileMenu() {
           ${HOUSES.map(h => `<option value="${esc(h)}" ${h === state.user?.house ? 'selected' : ''}>${esc(h)}</option>`).join('')}
         </select>
       </div>
-      ${state.user?.isAdmin ? `<button class="profile-item" type="button" onclick="closeProfileMenu();navigate('admin')">${icon('<path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/>', 16)} Usage dashboard</button>` : ''}
+      <div class="profile-list">
+        <a class="profile-item" href="cite-u-3d/index.html">${IC.map} Campus map</a>
+        <button class="profile-item" type="button" onclick="closeProfileMenu();navigate('about')">${info} About us</button>
+        <button class="profile-item theme-item" type="button" onclick="toggleTheme()">
+          <span class="ti-moon">${moon}</span><span class="ti-sun">${sun}</span>
+          <span class="ti-dark-label">Dark mode</span><span class="ti-light-label">Light mode</span>
+        </button>
+        ${state.user?.isAdmin ? `<button class="profile-item" type="button" onclick="closeProfileMenu();navigate('admin')">${icon('<path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/>', 18)} Usage dashboard</button>` : ''}
+      </div>
       <button class="profile-logout" type="button" onclick="logout()">Log out</button>
     </div>
   </details>`;
@@ -1095,6 +1120,187 @@ function downloadEvents() {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+// ── Page: About us (project timeline) ──────────────────────────
+// A presentation of the project: one step at a time, arrow keys / click / swipe to move.
+// All the text comes from about-timeline.js. No login needed.
+// Line drawings for the About page (same style as the other icons)
+const ABOUT_ICONS = {
+  assume:   '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  discover: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 10h8"/><path d="M8 14h5"/>',
+  solve:    '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>',
+  need:     '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  person:   '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  persona:  '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  suitcase: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect x="2" y="6" width="20" height="14" rx="2"/>',
+  droplet:  '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  bell:     '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  shield:   '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  help:     '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  alert:    '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  personCheck: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>',
+  globe:    '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  clock:    '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  search:   '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+  pen:      '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  mail:     '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  bulb:     '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+};
+
+// The persona slide: persona → problem → confusion, then what the persona needs. Almost no text.
+function personaBodyHtml(s) {
+  const ic = (name, size = 28) => icon(ABOUT_ICONS[name] || ABOUT_ICONS.help, size);
+  const arrow = '<span class="pj-arrow" aria-hidden="true">' + IC.arrowRight + '</span>';
+  const options = (s.confusion?.options || []).map(o => `<span class="pj-option"><span class="pj-option-icon">${ic(o.icon, 24)}</span>${esc(o.label)}</span>`).join('');
+  return `
+  <div class="tl-body tl-persona">
+    <p class="tl-headline">${esc(s.headline)}</p>
+    <div class="pj">
+      <div class="pj-card pj-who">
+        <span class="pj-avatar">${ic('person', 56)}<span class="pj-badge pj-badge-bag">${ic('suitcase', 18)}</span><span class="pj-badge pj-badge-mood">?</span></span>
+        <div class="pj-name">${esc(s.persona?.name || '')}</div>
+        <div class="pj-sub">${esc(s.persona?.mood || '')}</div>
+      </div>
+      ${arrow}
+      <div class="pj-card pj-issue">
+        <span class="pj-issue-icon">${ic(s.issue?.icon || 'alert', 44)}</span>
+        <div class="pj-name">${esc(s.issue?.label || '')}</div>
+        <span class="pj-tag">${esc(s.issue?.tag || '')}</span>
+      </div>
+      ${arrow}
+      <div class="pj-card pj-confused">
+        <div class="pj-thought">${esc(s.confusion?.thought || '')}</div>
+        <div class="pj-options">${options}</div>
+      </div>
+    </div>
+    <div class="pj-needs-label">${esc(s.needsLabel || '')}</div>
+    <div class="pj-needs">${(s.needs || []).map((n, i) => `<div class="pj-need"><span class="pj-need-num">${i + 1}</span><span class="pj-need-icon">${ic(n.icon, 26)}</span>${esc(n.label)}</div>`).join('')}</div>
+  </div>`;
+}
+
+function pageAbout() {
+  return `
+${navbar('about')}
+<main class="about-page" id="about-root" aria-label="Project story">
+  <header class="about-head">
+    <h1 class="about-title">About us</h1>
+    <div class="about-count" id="about-count-top" aria-hidden="true"></div>
+  </header>
+  <div id="about-body">${aboutBodyHtml()}</div>
+</main>`;
+}
+
+function aboutBodyHtml() {
+  const steps = ABOUT_TIMELINE, last = steps.length - 1;
+  const cur = Math.min(Math.max(state.aboutStep, 0), last);
+
+  // "5/5" becomes five people, all highlighted (any "a/b" works)
+  const people = value => {
+    const m = /^(\d+)\/(\d+)$/.exec(String(value).trim());
+    if (!m || Number(m[2]) > 12) return '';
+    const person = icon(ABOUT_ICONS.person, 26);
+    return `<span class="tl-people" aria-hidden="true">${Array.from({ length: Number(m[2]) }, (_, k) => `<span class="${k < Number(m[1]) ? 'on' : ''}">${person}</span>`).join('')}</span>`;
+  };
+  const crops = ['18% 22%', '82% 30%', '50% 12%', '50% 58%', '30% 82%']; // a different part of the campus photo for each part
+
+  const detail = (s, idx) => {
+    const live  = s.live ? `<a class="btn btn-primary tl-live" href="${esc(s.live.href || ABOUT_LIVE_HOME)}"${s.live.newTab ? ' target="_blank" rel="noopener"' : ''}>${esc(s.live.label || 'See it live')} ${IC.arrowRight}</a>` : '';
+    const stat  = s.stat ? `<div class="tl-stat">${people(s.stat.value)}<div class="tl-stat-row"><span class="tl-stat-val">${esc(s.stat.value)}</span><span class="tl-stat-text">${esc(s.stat.text)}</span></div></div>` : '';
+    const quote = s.quote ? `<figure class="tl-quote"><blockquote>${esc(s.quote.text)}</blockquote><figcaption>${esc(s.quote.author)}</figcaption></figure>` : '';
+    const image = s.image ? `<img class="tl-image" src="${esc(s.image.src)}" alt="${esc(s.image.alt || '')}">` : '';
+    const learned = s.learned ? `<div class="tl-learned"><span class="tl-learned-icon">${icon(ABOUT_ICONS.bulb, 24)}</span><div><span class="tl-learned-label">${esc(s.learnedLabel || 'What we learned')}</span>${esc(s.learned)}</div></div>` : '';
+    const points = `<ul class="tl-bullets">${(s.bullets || []).map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
+    // A part with a number, a quote or an image is laid out in two balanced columns (text and points | visuals),
+    // with the lesson across the full width underneath. The other parts keep text on the left and points on the right.
+    const body = s.layout === 'persona' ? personaBodyHtml(s) : (s.stat || s.quote || s.image)
+      ? `<div class="tl-body tl-split">
+          <div class="tl-col"><p class="tl-headline">${esc(s.headline)}</p>${points}</div>
+          <div class="tl-col">${stat}${quote}${image}</div>
+          ${learned}${live}
+        </div>`
+      : `<div class="tl-body">
+          <div class="tl-main"><p class="tl-headline">${esc(s.headline)}</p>${learned}${live}</div>
+          ${points}
+        </div>`;
+    const art = ABOUT_ICONS[s.icon] ? `<span class="tl-banner-icon" aria-hidden="true">${icon(ABOUT_ICONS[s.icon], 64)}</span>` : '';
+    return `
+    <section class="tl-detail" id="tl-panel" role="tabpanel" aria-labelledby="tl-tab-${idx}" aria-live="polite">
+      <header class="tl-banner" style="--pos:${crops[idx % crops.length]}">
+        <span class="tl-bignum">${String(idx + 1).padStart(2, '0')}</span>
+        <h2 class="tl-h">${esc(s.title)}</h2>
+        ${art}
+      </header>
+      ${body}
+    </section>`;
+  };
+
+  const nodes = steps.map((s, i) => `
+    <div class="tl-step ${i < cur ? 'done' : ''} ${i === cur ? 'active' : ''}">
+      <button class="tl-node" type="button" role="tab" id="tl-tab-${i}" aria-selected="${i === cur}" aria-controls="tl-panel" tabindex="${i === cur ? 0 : -1}" onclick="setAboutStep(${i}, true)">
+        <span class="tl-dot">${i + 1}</span>
+        <span class="tl-title">${esc(s.title)}</span>
+      </button>
+      ${i === cur ? detail(s, i) : ''}
+    </div>`).join('');
+
+  return `
+  <div class="tl" role="tablist" aria-label="Project story" style="--tl-n:${steps.length}">${nodes}</div>
+  <div class="tl-controls">
+    <button class="btn btn-outline tl-nav" type="button" onclick="setAboutStep(${cur - 1})" ${cur === 0 ? 'disabled' : ''} aria-label="Previous part">${IC.back} Previous</button>
+    <div class="about-count">${cur + 1} / ${steps.length}</div>
+    <button class="btn btn-primary tl-nav" type="button" onclick="setAboutStep(${cur + 1})" ${cur === last ? 'disabled' : ''} aria-label="Next part">Next ${IC.arrowRight}</button>
+  </div>
+  <p class="about-hint">Use the ← → keys, click a part, or swipe.</p>`;
+}
+
+// Moves to a step. `focus` puts the keyboard focus back on that step's tab after the redraw.
+function setAboutStep(i, focus = false) {
+  const last = ABOUT_TIMELINE.length - 1;
+  state.aboutStep = Math.min(Math.max(i, 0), last);
+  history.replaceState(null, '', '#about/' + (state.aboutStep + 1));
+  const body = document.getElementById('about-body');
+  if (!body) return;
+  body.innerHTML = aboutBodyHtml();
+  const top = document.getElementById('about-count-top');
+  if (top) top.textContent = (state.aboutStep + 1) + ' / ' + ABOUT_TIMELINE.length;
+  if (focus) document.getElementById('tl-tab-' + state.aboutStep)?.focus({ preventScroll: true });
+}
+
+// "#about/4" in the address opens the timeline on step 4 (returns null for any other address)
+function aboutFromHash() {
+  const m = /^#about(?:\/(\d+))?$/.exec(location.hash);
+  if (!m) return null;
+  const n = m[1] ? Number(m[1]) - 1 : 0;
+  return Math.min(Math.max(n, 0), ABOUT_TIMELINE.length - 1);
+}
+
+document.addEventListener('keydown', e => {
+  if (state.view !== 'about' || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest?.('input, select, textarea, a, summary')) return;
+  const keys = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 };
+  if (e.key in keys)        { e.preventDefault(); setAboutStep(state.aboutStep + keys[e.key], true); }
+  else if (e.key === 'Home') { e.preventDefault(); setAboutStep(0, true); }
+  else if (e.key === 'End')  { e.preventDefault(); setAboutStep(ABOUT_TIMELINE.length - 1, true); }
+});
+
+// Swipe: a mostly horizontal drag of 60px or more changes step
+let swipeStart = null;
+document.addEventListener('touchstart', e => {
+  swipeStart = state.view === 'about' && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!swipeStart || state.view !== 'about') return;
+  const t = e.changedTouches[0], dx = t.clientX - swipeStart.x, dy = t.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setAboutStep(state.aboutStep + (dx < 0 ? 1 : -1));
+}, { passive: true });
+
+// Back / forward and shared "#about/…" links
+window.addEventListener('hashchange', () => {
+  const i = aboutFromHash();
+  if (i !== null) { state.aboutStep = i; state.view === 'about' ? renderApp() : navigate('about'); }
+  else if (state.view === 'about') navigate(state.user ? 'step1' : 'login');
+});
+
 // ── Keyboard / event wiring ────────────────────────────────────
 function attachKeys() {
   const lEmail = document.getElementById('l-email');
@@ -1119,7 +1325,7 @@ function renderApp() {
   if (AUTH_VIEWS.includes(state.view) && !state.user) state.view = 'login';
   if (state.view === 'admin' && !state.user?.isAdmin) state.view = 'step1';
   const pages = { loading: pageLoading, login: pageLogin, register: pageRegister,
-                  step1: pageStep1, step2: pageStep2, step3: pageStep3, admin: pageAdmin };
+                  step1: pageStep1, step2: pageStep2, step3: pageStep3, admin: pageAdmin, about: pageAbout };
   const root = document.getElementById('app');
   root.classList.toggle('anim', animateNext);
   animateNext = false;
@@ -1127,6 +1333,7 @@ function renderApp() {
   attachKeys();
   if (state.view === 'step3') updateRoute();
   if (state.view === 'admin') loadAdmin();
+  if (state.view === 'about') { const top = document.getElementById('about-count-top'); if (top) top.textContent = (state.aboutStep + 1) + ' / ' + ABOUT_TIMELINE.length; }
 }
 
 // ── Spin animation ─────────────────────────────────────────────
@@ -1142,11 +1349,13 @@ async function initApp() {
     supabaseClient.auth.getSession(),
   ]);
   const session = sessionResult?.data?.session;
+  const aboutStart = aboutFromHash(); // opened on a "#about/…" link
+  if (aboutStart !== null) state.aboutStep = aboutStart;
   if (session) {
     await loadProfile(session.user);
-    navigate('step1');
+    navigate(aboutStart !== null ? 'about' : 'step1');
   } else {
-    navigate('login');
+    navigate(aboutStart !== null ? 'about' : 'login');
   }
   supabaseClient.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT' && AUTH_VIEWS.includes(state.view)) {
