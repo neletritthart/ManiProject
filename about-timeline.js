@@ -27,7 +27,7 @@ const ABOUT_TIMELINE = [
     icon: 'assume',
     headline: 'Three assumptions based on our own experience.',
     bullets: [
-      'Delegates lack visibility among residents.',
+      'Representatives lack visibility among residents.',
       'Residents turn by reflex to security or reception when they have a problem.',
       'Useful information is scattered instead of easy to find.',
     ],
@@ -86,6 +86,7 @@ const ABOUT_TIMELINE = [
     headline: 'We need residents across campus to learn about us from a legitimate source.',
     bullets: [
       'The quick answers are generic for now: the CIUP teams can supply the real ones.',
+      'It would be of great help to receive the contacts directly from CIUP.',
       'Next: AI help chat, direct mail and phone links, more houses and contacts.',
     ],
   },
