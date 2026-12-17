@@ -581,13 +581,6 @@ ${navbar('app')}
 <div class="page-wrap">
   ${stepProgress(1)}
   <h1 class="page-title">What do you need help with?</h1>
-  ${state.user?.house ? '' : `<div class="house-banner">
-    <div><strong>Which house do you live in?</strong><span>Save it once and we'll remember it for next time.</span></div>
-    <select class="form-select" aria-label="Your house" onchange="saveHouse(this.value)">
-      <option value="" disabled selected>Choose your house…</option>
-      ${HOUSES.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}
-    </select>
-  </div>`}
   <div class="search-row">
     <div class="search-input-wrap">
       <span class="search-icon">${IC.search}</span>
