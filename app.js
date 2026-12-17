@@ -10,6 +10,7 @@ const state = {
   selectedQaId:      null, // answer picked from the search suggestions: shown first at step 2
   moreContacts:      false,
   aboutStep:         0, // current step of the About us timeline (0-based)
+  qaStep:            0, // current Q&A slide (0-based)
   adminDays:         30,
   results:           [],
   expandedCard:      0,
@@ -100,7 +101,9 @@ function navigate(view, patch = {}) {
   if (view === 'step1' && state.user?.house) state.selectedHouse = state.user.house;
   if (view === 'about') {
     if (!/^#about/.test(location.hash)) history.pushState(null, '', '#about/' + (state.aboutStep + 1));
-  } else if (/^#about/.test(location.hash)) {
+  } else if (view === 'qa') {
+    if (!/^#qa/.test(location.hash)) history.pushState(null, '', '#qa/' + (state.qaStep + 1));
+  } else if (/^#(about|qa)/.test(location.hash)) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   animateNext = true;
@@ -415,6 +418,7 @@ function profileMenu() {
       <div class="profile-list">
         <a class="profile-item" href="cite-u-3d/index.html">${IC.map} Campus map</a>
         <button class="profile-item" type="button" onclick="closeProfileMenu();navigate('about')">${info} About us</button>
+        <button class="profile-item" type="button" onclick="closeProfileMenu();navigate('qa')">${icon('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>', 18)} Q&amp;A</button>
         <button class="profile-item theme-item" type="button" onclick="toggleTheme()">
           <span class="ti-moon">${moon}</span><span class="ti-sun">${sun}</span>
           <span class="ti-dark-label">Dark mode</span><span class="ti-light-label">Light mode</span>
@@ -1294,11 +1298,78 @@ document.addEventListener('touchend', e => {
   if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setAboutStep(state.aboutStep + (dx < 0 ? 1 : -1));
 }, { passive: true });
 
-// Back / forward and shared "#about/…" links
+// ── Page: Q&A (final pitch slides) ─────────────────────────────
+// Content comes from qa-data.js. No login needed. Address: "#qa/3".
+function qaFromHash() {
+  const m = /^#qa(?:\/(\d+))?$/.exec(location.hash);
+  if (!m) return null;
+  return Math.min(Math.max((parseInt(m[1], 10) || 1) - 1, 0), QA_SLIDES.length - 1);
+}
+
+function qaBodyHtml() {
+  const last = QA_SLIDES.length - 1;
+  const cur = Math.min(Math.max(state.qaStep, 0), last);
+  const s = QA_SLIDES[cur];
+  const tabs = QA_GROUPS.map((g, gi) => {
+    const first = QA_SLIDES.findIndex(x => x.group === gi);
+    return `<button class="qa-tab" type="button" role="tab" aria-selected="${gi === s.group}" onclick="setQaStep(${first})"><b>${g.q}</b><span>${esc(g.label)}</span></button>`;
+  }).join('');
+  const inGroup = QA_SLIDES.filter(x => x.group === s.group);
+  const sub = inGroup.length > 1 ? ` <span class="qa-sub">${inGroup.indexOf(s) + 1}/${inGroup.length}</span>` : '';
+  return `
+  <div class="qa-tabs" role="tablist" aria-label="Questions">${tabs}</div>
+  <section class="qa-slide" role="tabpanel" aria-live="polite">
+    <div class="qa-kicker">${esc(s.kicker)}${sub}</div>
+    <h2 class="qa-title">${esc(s.title)}</h2>
+    ${s.html || '<div class="qa-empty">Answer still to be written.</div>'}
+  </section>
+  <div class="tl-controls">
+    <button class="btn btn-outline tl-nav" type="button" onclick="setQaStep(${cur - 1})" ${cur === 0 ? 'disabled' : ''}>${IC.back} Previous</button>
+    <div class="about-count">${cur + 1} / ${QA_SLIDES.length}</div>
+    <button class="btn btn-primary tl-nav" type="button" onclick="setQaStep(${cur + 1})" ${cur === last ? 'disabled' : ''}>Next ${IC.arrowRight}</button>
+  </div>
+  <p class="about-hint">Use the ← → keys, click a question, or swipe.</p>`;
+}
+
+function pageQa() {
+  return `
+${navbar('about')}
+<main class="about-page qa-page" aria-label="Questions and answers">
+  <header class="about-head"><h1 class="about-title">Q&amp;A</h1></header>
+  <div id="qa-body">${qaBodyHtml()}</div>
+</main>`;
+}
+
+function setQaStep(i) {
+  state.qaStep = Math.min(Math.max(i, 0), QA_SLIDES.length - 1);
+  history.replaceState(null, '', '#qa/' + (state.qaStep + 1));
+  const body = document.getElementById('qa-body');
+  if (body) body.innerHTML = qaBodyHtml();
+}
+
+document.addEventListener('keydown', e => {
+  if (state.view !== 'qa' || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); setQaStep(state.qaStep + 1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); setQaStep(state.qaStep - 1); }
+});
+let qaSwipe = null;
+document.addEventListener('touchstart', e => {
+  qaSwipe = state.view === 'qa' && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!qaSwipe || state.view !== 'qa') return;
+  const dx = e.changedTouches[0].clientX - qaSwipe.x, dy = e.changedTouches[0].clientY - qaSwipe.y;
+  qaSwipe = null;
+  if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setQaStep(state.qaStep + (dx < 0 ? 1 : -1));
+}, { passive: true });
+
+// Back / forward and shared "#about/…" / "#qa/…" links
 window.addEventListener('hashchange', () => {
   const i = aboutFromHash();
+  const q = qaFromHash();
   if (i !== null) { state.aboutStep = i; state.view === 'about' ? renderApp() : navigate('about'); }
-  else if (state.view === 'about') navigate(state.user ? 'step1' : 'login');
+  else if (q !== null) { state.qaStep = q; state.view === 'qa' ? renderApp() : navigate('qa'); }
+  else if (state.view === 'about' || state.view === 'qa') navigate(state.user ? 'step1' : 'login');
 });
 
 // ── Keyboard / event wiring ────────────────────────────────────
@@ -1325,7 +1396,7 @@ function renderApp() {
   if (AUTH_VIEWS.includes(state.view) && !state.user) state.view = 'login';
   if (state.view === 'admin' && !state.user?.isAdmin) state.view = 'step1';
   const pages = { loading: pageLoading, login: pageLogin, register: pageRegister,
-                  step1: pageStep1, step2: pageStep2, step3: pageStep3, admin: pageAdmin, about: pageAbout };
+                  step1: pageStep1, step2: pageStep2, step3: pageStep3, admin: pageAdmin, about: pageAbout, qa: pageQa };
   const root = document.getElementById('app');
   root.classList.toggle('anim', animateNext);
   animateNext = false;
@@ -1351,11 +1422,14 @@ async function initApp() {
   const session = sessionResult?.data?.session;
   const aboutStart = aboutFromHash(); // opened on a "#about/…" link
   if (aboutStart !== null) state.aboutStep = aboutStart;
+  const qaStart = qaFromHash(); // opened on a "#qa/…" link
+  if (qaStart !== null) state.qaStep = qaStart;
+  const special = aboutStart !== null ? 'about' : qaStart !== null ? 'qa' : null;
   if (session) {
     await loadProfile(session.user);
-    navigate(aboutStart !== null ? 'about' : 'step1');
+    navigate(special || 'step1');
   } else {
-    navigate(aboutStart !== null ? 'about' : 'login');
+    navigate(special || 'login');
   }
   supabaseClient.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT' && AUTH_VIEWS.includes(state.view)) {
